@@ -4,6 +4,11 @@
 MODELS=(
   "prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
 )
+# Local GGUF models imported into Ollama via `ollama create` (not `ollama pull`).
+# Format: "ollama_model_name|/path/to/model.gguf|renderer" (renderer optional, e.g. gemma4).
+LOCAL_GGUF_MODELS=(
+  "gemma-4-48b-q4ks|$HOME/AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf|gemma4"
+)
 DEFAULT_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
 
 # Tuned Ollama alias built locally from DEFAULT_MODEL (zero extra disk space).

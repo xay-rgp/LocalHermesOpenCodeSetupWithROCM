@@ -32,7 +32,18 @@ for model in "${MODELS[@]}"; do
   seen_models[$model]=1
   if [[ "$model" == "$DEFAULT_MODEL" ]]; then found=true; fi
 done
-[[ "$found" == true ]] || { echo 'DEFAULT_MODEL must be in MODELS.' >&2; exit 2; }
+LOCAL_GGUF_NAMES=()
+for entry in "${LOCAL_GGUF_MODELS[@]+"${LOCAL_GGUF_MODELS[@]}"}"; do
+  IFS='|' read -r gguf_name gguf_path gguf_renderer <<< "$entry"
+  [[ -n "$gguf_name" && -n "$gguf_path" ]] || { echo "Invalid LOCAL_GGUF_MODELS entry: $entry" >&2; exit 2; }
+  [[ "$gguf_name" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { echo "Invalid local model name: $gguf_name" >&2; exit 2; }
+  [[ "$gguf_name" != *:cloud ]] || { echo 'This installer is for local models, not :cloud models.' >&2; exit 2; }
+  [[ -z "${seen_models[$gguf_name]+present}" ]] || { echo "Duplicate model: $gguf_name" >&2; exit 2; }
+  seen_models[$gguf_name]=1
+  LOCAL_GGUF_NAMES+=("$gguf_name")
+  if [[ "$gguf_name" == "$DEFAULT_MODEL" ]]; then found=true; fi
+done
+[[ "$found" == true ]] || { echo 'DEFAULT_MODEL must be in MODELS or LOCAL_GGUF_MODELS.' >&2; exit 2; }
 [[ "$CONTEXT_LENGTH" =~ ^[1-9][0-9]*$ ]] || {
   echo 'Context length must be a positive integer.' >&2; exit 2;
 }
@@ -86,9 +97,9 @@ if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$
   HAS_MODEL_SAMPLING_PARAMS=true
 fi
 ACTIVE_MODEL="${TUNED_MODEL_NAME:-$DEFAULT_MODEL}"
-AGENT_MODELS=("${MODELS[@]}")
+AGENT_MODELS=("${MODELS[@]}" "${LOCAL_GGUF_NAMES[@]+"${LOCAL_GGUF_NAMES[@]}"}")
 if [[ -n "$TUNED_MODEL_NAME" && -z "${seen_models[$TUNED_MODEL_NAME]+present}" ]]; then
-  AGENT_MODELS=("$TUNED_MODEL_NAME" "${MODELS[@]}")
+  AGENT_MODELS=("$TUNED_MODEL_NAME" "${AGENT_MODELS[@]}")
 fi
 
 if [[ "$MODE" == dry-run ]]; then
@@ -110,6 +121,13 @@ PLAN
 3. Pull these models (existing downloads are reused):
 PLAN
   printf '   %s\n' "${MODELS[@]}"
+  if [[ ${#LOCAL_GGUF_MODELS[@]} -gt 0 ]]; then
+    echo "   Import local GGUF models via ollama create (if present on disk):"
+    for entry in "${LOCAL_GGUF_MODELS[@]}"; do
+      IFS='|' read -r gguf_name gguf_path gguf_renderer <<< "$entry"
+      echo "   $gguf_name <- $gguf_path${gguf_renderer:+ (renderer=$gguf_renderer)}"
+    done
+  fi
   if [[ -n "$TUNED_MODEL_NAME" ]]; then
     echo "   Create tuned alias $TUNED_MODEL_NAME from $DEFAULT_MODEL (num_gpu=$TUNED_MODEL_NUM_GPU, num_ctx=$CONTEXT_LENGTH, num_batch=$TUNED_MODEL_NUM_BATCH)."
   elif [[ "$HAS_MODEL_SAMPLING_PARAMS" == true ]]; then
@@ -269,10 +287,35 @@ if [[ "$MODE" == tune-only ]]; then
   exit 0
 fi
 
+import_local_gguf_models() {
+  local entry gguf_name gguf_path gguf_renderer mf
+  for entry in "${LOCAL_GGUF_MODELS[@]+"${LOCAL_GGUF_MODELS[@]}"}"; do
+    IFS='|' read -r gguf_name gguf_path gguf_renderer <<< "$entry"
+    if [[ ! -f "$gguf_path" ]]; then
+      echo "Skipping local GGUF model $gguf_name (file not found at $gguf_path)." >&2
+      continue
+    fi
+    echo "Importing local GGUF model $gguf_name from $gguf_path..."
+    mf="$temp_dir/Modelfile.${gguf_name//[^A-Za-z0-9._-]/_}"
+    printf 'FROM %s\n' "$gguf_path" > "$mf"
+    if [[ -n "$gguf_renderer" ]]; then
+      printf 'TEMPLATE {{ .Prompt }}\nRENDERER %s\nPARSER %s\n' "$gguf_renderer" "$gguf_renderer" >> "$mf"
+      if [[ "$gguf_renderer" == gemma4 ]]; then
+        printf 'PARAMETER stop <turn|>\n' >> "$mf"
+      fi
+    fi
+    printf 'PARAMETER num_ctx %s\n' "$CONTEXT_LENGTH" >> "$mf"
+    append_sampling_parameters "$mf"
+    ollama create "$gguf_name" -f "$mf"
+    ollama stop "$gguf_name" >/dev/null 2>&1 || true
+  done
+}
+
 echo 'Pulling the models listed in config.sh...'
 for model in "${MODELS[@]}"; do
   ollama pull "$model"
 done
+import_local_gguf_models
 create_tuned_model
 
 echo 'Installing Hermes Agent for the current user...'

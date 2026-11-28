@@ -17,6 +17,12 @@
             "context": 65536,
             "output": 16384
           }
+        },
+        "gemma-4-48b-q4ks": {
+          "limit": {
+            "context": 65536,
+            "output": 16384
+          }
         }
       }
     }

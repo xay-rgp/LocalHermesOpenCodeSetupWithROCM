@@ -294,6 +294,28 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
                 self.assertIn(expected, result.stderr)
                 self.assertEqual(self.calls(), '')
 
+    @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
+                         'shell install simulation requires non-root Arch host')
+    def test_local_gguf_model_is_imported_and_configured(self):
+        gguf = self.home / 'AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf'
+        gguf.parent.mkdir(parents=True)
+        gguf.write_text('dummy-gguf')
+        self.stub('ollama', '''echo "ollama $*" >> "$AUDIT_LOG"
+if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
+''')
+        result = self.run_setup()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertNotIn('ollama pull gemma-4-48b-q4ks', calls)
+        self.assertIn('ollama create gemma-4-48b-q4ks -f ', calls)
+        self.assertIn(f'FROM {gguf}', calls)
+        self.assertIn('RENDERER gemma4', calls)
+        self.assertIn('PARSER gemma4', calls)
+        hermes_cfg = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())
+        self.assertIn('gemma-4-48b-q4ks', hermes_cfg['custom_providers'][0]['models'])
+        oc_cfg = (self.home / '.config/opencode/opencode.json').read_text()
+        self.assertIn('"gemma-4-48b-q4ks"', oc_cfg)
+
 
 if __name__ == '__main__':
     unittest.main()
