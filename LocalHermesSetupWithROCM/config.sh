@@ -8,6 +8,7 @@ MODELS=(
 # Format: "ollama_model_name|/path/to/model.gguf|renderer" (renderer optional, e.g. gemma4).
 LOCAL_GGUF_MODELS=(
   "gemma-4-48b-q4ks|$HOME/AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf|gemma4"
+  "qwen4-35b-a3b-iq4xs|$HOME/AI/models/qwen4-35b-a3b/Qwen4-35B-A3B-IQ4_XS.gguf|qwen4"
 )
 DEFAULT_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
 
@@ -55,3 +56,14 @@ esac
 
 # Hermes release channel: stable releases or the development main branch.
 HERMES_CHANNEL="stable"
+
+# Local llama-server model (OpenAI-compatible API, separate from Ollama).
+# Set LLAMA_SERVER_MODEL="" to disable llama-server integration.
+LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
+LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
+LLAMA_SERVER_PORT=8080
+LLAMA_SERVER_API_KEY="local-llama"
+LLAMA_SERVER_IDLE_SECONDS=300
+LLAMA_SERVER_FIT_TARGET_MIB=2048
+# Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
+LLAMA_SERVER_DEFAULT=1

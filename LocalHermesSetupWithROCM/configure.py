@@ -26,7 +26,7 @@ def read_json(path):
     return data
 
 
-def save(path, text):
+def save(path, text, default_mode=0o600):
     """Back up changed files, then replace atomically; unchanged files stay alone."""
     path = Path(path)
     if path.is_symlink():
@@ -34,7 +34,7 @@ def save(path, text):
     if path.exists() and path.read_text() == text:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o600
+    mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else default_mode
     if path.exists():
         stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         shutil.copy2(path, path.with_name(path.name + '.backup-' + stamp))
@@ -83,7 +83,7 @@ def memory_files(hermes_home, memory):
     return pending
 
 
-def opencode_files(home, ordered_models, context):
+def opencode_files(home, ordered_models, context, llama_server=None):
     """Prepare OpenCode config, CLI theme/plugins, and bundled skills without touching secrets or memories."""
     template_dir = Path(__file__).resolve().parent / 'opencode'
     opencode_dir = home / '.config/opencode'
@@ -125,6 +125,41 @@ def opencode_files(home, ordered_models, context):
         }
     ollama_provider['models'] = ollama_models
     provider['ollama'] = ollama_provider
+    if llama_server and llama_server.get('model'):
+        llama_model = llama_server['model']
+        llama_provider = provider.get('llama-cpp', {})
+        if not isinstance(llama_provider, dict):
+            raise ValueError(f'{oc_path}: provider.llama-cpp must be an object')
+        llama_provider = dict(llama_provider)
+        llama_models = llama_provider.get('models', {})
+        if not isinstance(llama_models, dict):
+            raise ValueError(f'{oc_path}: provider.llama-cpp.models must be an object')
+        llama_models = dict(llama_models)
+        existing_llama = llama_models.get(llama_model, {})
+        if not isinstance(existing_llama, dict):
+            existing_llama = {}
+        llama_models[llama_model] = {
+            **existing_llama,
+            'name': existing_llama.get('name', f'{llama_model} (local llama.cpp)'),
+            'tool_call': True,
+            'limit': {
+                'context': context,
+                'output': default_output,
+            },
+        }
+        llama_provider.update({
+            'npm': '@ai-sdk/openai-compatible',
+            'name': llama_provider.get('name', 'llama.cpp (local)'),
+            'options': {
+                **(llama_provider.get('options') if isinstance(llama_provider.get('options'), dict) else {}),
+                'baseURL': llama_server['base_url'],
+                'apiKey': llama_server['api_key'],
+            },
+            'models': llama_models,
+        })
+        provider['llama-cpp'] = llama_provider
+        if llama_server.get('is_default'):
+            oc_cfg['model'] = f'llama-cpp/{llama_model}'
     oc_cfg['provider'] = provider
     pending[oc_path] = json.dumps(oc_cfg, indent=2) + '\n'
 
@@ -151,7 +186,7 @@ def opencode_files(home, ordered_models, context):
     return pending
 
 
-def configure(home, models, default, context=65536, hermes_home=None, check_only=False):
+def configure(home, models, default, context=65536, hermes_home=None, check_only=False, llama_server=None):
     if not models or len(set(models)) != len(models) or default not in models:
         raise ValueError('Models must be unique and include the default')
     if context <= 0:
@@ -174,10 +209,17 @@ def configure(home, models, default, context=65536, hermes_home=None, check_only
         raise ValueError(f'{hermes_path}: model must be a mapping or string')
     # YAML aliases can share this mapping with auxiliary/provider settings.
     model = dict(model)
-    model.update({'default': default, 'provider': 'custom',
-                  'base_url': 'http://127.0.0.1:11434/v1',
-                  'api_key': 'ollama', 'api_mode': 'chat_completions',
-                  'context_length': context})
+    ollama_base_url = 'http://127.0.0.1:11434/v1'
+    if llama_server and llama_server.get('model') and llama_server.get('is_default'):
+        model.update({'default': llama_server['model'], 'provider': 'custom',
+                      'base_url': llama_server['base_url'],
+                      'api_key': llama_server['api_key'], 'api_mode': 'chat_completions',
+                      'context_length': context})
+    else:
+        model.update({'default': default, 'provider': 'custom',
+                      'base_url': ollama_base_url,
+                      'api_key': 'ollama', 'api_mode': 'chat_completions',
+                      'context_length': context})
     hermes['model'] = model
     display = hermes.get('display', {})
     if not isinstance(display, dict):
@@ -200,19 +242,31 @@ def configure(home, models, default, context=65536, hermes_home=None, check_only
         raise ValueError(f'{hermes_path}: custom_providers must be a list of mappings')
     providers = [dict(p) for p in providers]
     local = next((p for p in providers if p.get('name') == 'Local Ollama'
-                  and p.get('base_url', '').rstrip('/') == model['base_url']), None)
+                  and p.get('base_url', '').rstrip('/') == ollama_base_url), None)
     if local is None:
         local = {'name': 'Local Ollama'}
         providers.append(local)
-    local.update({'base_url': model['base_url'], 'api_key': 'ollama',
+    local.update({'base_url': ollama_base_url, 'api_key': 'ollama',
                   'api_mode': 'chat_completions', 'model': default,
                   'models': {name: {'context_length': context} for name in ordered}})
+    if llama_server and llama_server.get('model'):
+        llama_url = llama_server['base_url'].rstrip('/')
+        llama_p = next((p for p in providers if p.get('name') == 'Local llama.cpp'
+                        and p.get('base_url', '').rstrip('/') == llama_url), None)
+        if llama_p is None:
+            llama_p = {'name': 'Local llama.cpp'}
+            providers.append(llama_p)
+        llama_p.update({'base_url': llama_server['base_url'],
+                        'api_key': llama_server['api_key'],
+                        'api_mode': 'chat_completions',
+                        'model': llama_server['model'],
+                        'models': {llama_server['model']: {'context_length': context}}})
     hermes['custom_providers'] = providers
     pending = {hermes_home / 'skins/white.yaml': white_skin,
                ollama_path: json.dumps(ollama, indent=2) + '\n',
                hermes_path: yaml.safe_dump(hermes, sort_keys=False, allow_unicode=True)}
     pending.update(memory_files(hermes_home, memory))
-    pending.update(opencode_files(home, ordered, context))
+    pending.update(opencode_files(home, ordered, context, llama_server=llama_server))
 
     # Avoid global API environment exports; configure each agent explicitly.
     path_script = '''# Managed by LocalModelSetupScript. Bash login/interactive PATH.
@@ -240,6 +294,153 @@ esac
          '# Managed by LocalModelSetupScript.\n'
          'fish_add_path --path "$HOME/.local/bin"\n')
 
+    executable_paths = set()
+    if llama_server and llama_server.get('model') and llama_server.get('model_path'):
+        llama_model = llama_server['model']
+        llama_port = str(llama_server.get('port', 8080))
+        llama_idle = int(llama_server.get('idle_seconds', 300))
+        llama_fit_target = int(llama_server.get('fit_target_mib', 2048))
+        gpu_uuid = llama_server.get('gpu_uuid', '')
+        preset_path = home / '.config/llama-server/qwen4-preset.ini'
+        router_path = home / '.local/bin/qwen4-llama-router'
+        service_path = home / '.config/systemd/user/qwen4-llama.service'
+        fish_fn_path = home / '.config/fish/functions/qwen4.fish'
+
+        pending[preset_path] = (
+            'version = 1\n\n'
+            f'[{llama_model}]\n'
+            f'model = {llama_server["model_path"]}\n'
+            'fit = on\n'
+            f'fit-target = {llama_fit_target}\n'
+            'flash-attn = on\n'
+            'cache-type-k = q8_0\n'
+            'cache-type-v = q8_0\n'
+            f'ctx-size = {context}\n'
+            'parallel = 1\n'
+            'threads = 8\n'
+            'jinja = true\n'
+            'spec-type = draft-mtp\n'
+            'spec-draft-n-max = 2\n'
+            'temp = 1.0\n'
+            'top-p = 0.95\n'
+            'top-k = 20\n'
+            'min-p = 0\n'
+        )
+        pending[router_path] = (
+            '#!/usr/bin/env python3\n'
+            '"""Run llama-server in router mode and unload idle models automatically to free VRAM."""\n'
+            'import json, os, signal, subprocess, sys, threading, time, urllib.request\n\n'
+            'HOST = os.environ.get("LLAMA_HOST", "127.0.0.1")\n'
+            f'PORT = os.environ.get("LLAMA_PORT", "{llama_port}")\n'
+            'PRESET = os.environ.get("LLAMA_PRESET", os.path.expanduser("~/.config/llama-server/qwen4-preset.ini"))\n'
+            f'IDLE_SECONDS = int(os.environ.get("LLAMA_IDLE_SECONDS", "{llama_idle}"))\n'
+            'LLAMA_BIN = os.environ.get("LLAMA_BIN", os.path.expanduser("~/.local/bin/llama-server"))\n'
+            'BASE_URL = f"http://{HOST}:{PORT}"\n\n'
+            'def http_json(path, payload=None, timeout=5):\n'
+            '    data = json.dumps(payload).encode() if payload is not None else None\n'
+            '    headers = {"Content-Type": "application/json"} if data is not None else {}\n'
+            '    req = urllib.request.Request(f"{BASE_URL}{path}", data=data, headers=headers)\n'
+            '    with urllib.request.urlopen(req, timeout=timeout) as resp:\n'
+            '        return json.loads(resp.read())\n\n'
+            'def idle_watcher(stop_event):\n'
+            '    last_activity, last_tokens = {}, {}\n'
+            '    while not stop_event.wait(10):\n'
+            '        try:\n'
+            '            models_resp = http_json("/models")\n'
+            '        except Exception:\n'
+            '            continue\n'
+            '        now = time.monotonic()\n'
+            '        for entry in models_resp.get("data", []):\n'
+            '            name = entry.get("id")\n'
+            '            status = (entry.get("status") or {}).get("value")\n'
+            '            if not name:\n'
+            '                continue\n'
+            '            if status != "loaded":\n'
+            '                last_activity.pop(name, None)\n'
+            '                last_tokens.pop(name, None)\n'
+            '                continue\n'
+            '            busy, token_sig = False, None\n'
+            '            try:\n'
+            '                slots = http_json(f"/slots?model={urllib.request.quote(name)}", timeout=3)\n'
+            '                if isinstance(slots, list):\n'
+            '                    busy = any(s.get("is_processing") for s in slots)\n'
+            '                    token_sig = tuple((s.get("id"), s.get("id_task"), s.get("next_token")) for s in slots)\n'
+            '            except Exception:\n'
+            '                pass\n'
+            '            if name not in last_activity or busy or (token_sig is not None and token_sig != last_tokens.get(name)):\n'
+            '                last_activity[name] = now\n'
+            '                if token_sig is not None:\n'
+            '                    last_tokens[name] = token_sig\n'
+            '            elif now - last_activity[name] >= IDLE_SECONDS:\n'
+            '                try:\n'
+            '                    http_json("/models/unload", {"model": name}, timeout=15)\n'
+            '                    last_activity.pop(name, None)\n'
+            '                    last_tokens.pop(name, None)\n'
+            '                except Exception:\n'
+            '                    pass\n\n'
+            'def main():\n'
+            '    proc = subprocess.Popen([LLAMA_BIN, "--models-preset", PRESET, "--models-max", "1", "--models-autoload", "--host", HOST, "--port", PORT])\n'
+            '    stop_event = threading.Event()\n'
+            '    def handle_sig(_signum, _frame):\n'
+            '        stop_event.set()\n'
+            '        if proc.poll() is None:\n'
+            '            proc.terminate()\n'
+            '    signal.signal(signal.SIGTERM, handle_sig)\n'
+            '    signal.signal(signal.SIGINT, handle_sig)\n'
+            '    threading.Thread(target=idle_watcher, args=(stop_event,), daemon=True).start()\n'
+            '    rc = proc.wait()\n'
+            '    stop_event.set()\n'
+            '    sys.exit(rc)\n\n'
+            'if __name__ == "__main__":\n'
+            '    main()\n'
+        )
+        executable_paths.add(router_path)
+        env_gpu = f'Environment="ROCR_VISIBLE_DEVICES={gpu_uuid}"\n' if gpu_uuid else ''
+        pending[service_path] = (
+            '[Unit]\n'
+            'Description=Local llama-server router (auto-unload on idle)\n'
+            'After=network.target\n\n'
+            '[Service]\n'
+            'Type=simple\n'
+            f'{env_gpu}'
+            'Environment="LLAMA_HOST=127.0.0.1"\n'
+            f'Environment="LLAMA_PORT={llama_port}"\n'
+            f'Environment="LLAMA_PRESET={preset_path}"\n'
+            f'Environment="LLAMA_IDLE_SECONDS={llama_idle}"\n'
+            f'ExecStart={router_path}\n'
+            'Restart=on-failure\n'
+            'RestartSec=5\n\n'
+            '[Install]\n'
+            'WantedBy=default.target\n'
+        )
+        pending[fish_fn_path] = (
+            'function qwen4 --description "Manage the local Qwen4 llama-server systemd user service"\n'
+            '    set -l service qwen4-llama.service\n'
+            '    switch "$argv[1]"\n'
+            '        case start\n'
+            f'            systemctl --user start $service\n            and echo "Started $service (http://127.0.0.1:{llama_port}/v1)"\n'
+            '        case stop\n'
+            '            systemctl --user stop $service\n            and echo "Stopped $service"\n'
+            '        case restart\n'
+            f'            systemctl --user restart $service\n            and echo "Restarted $service (http://127.0.0.1:{llama_port}/v1)"\n'
+            '        case status\n'
+            '            systemctl --user status $service --no-pager\n'
+            '        case unload\n'
+            f'            curl -sf -X POST http://127.0.0.1:{llama_port}/models/unload -H \'Content-Type: application/json\' -d \'{{"model":"{llama_model}"}}\' >/dev/null\n'
+            f'            and echo "Unloaded {llama_model} from VRAM (router still listening)"\n'
+            '        case logs\n'
+            '            if test (count $argv) -gt 1\n'
+            '                journalctl --user -u $service $argv[2..-1]\n'
+            '            else\n'
+            '                journalctl --user -u $service -n 50 -f\n'
+            '            end\n'
+            '        case \'*\'\n'
+            '            echo "Usage: qwen4 {start|stop|restart|status|unload|logs}"\n'
+            '            return 1\n'
+            '    end\n'
+            'end\n'
+        )
+
     # Validate the complete output set before touching any files.
     for path in pending:
         if path.is_symlink():
@@ -251,7 +452,7 @@ esac
                 raise ValueError(f'{parent} must be a directory')
     if not check_only:
         for path, text in pending.items():
-            save(path, text)
+            save(path, text, default_mode=0o755 if path in executable_paths else 0o600)
         # Clear Hermes's cached Ollama /api/show probes so updated num_ctx takes effect immediately.
         probe_cache = hermes_home / 'cache/local_endpoint_probes.json'
         if probe_cache.is_file() and not probe_cache.is_symlink():
@@ -301,10 +502,32 @@ def main():
     parser.add_argument('--hermes-home', type=Path)
     parser.add_argument('--discover-installed', action='store_true')
     parser.add_argument('--check-only', action='store_true')
+    parser.add_argument('--llama-server-model', default='')
+    parser.add_argument('--llama-server-model-path', default='')
+    parser.add_argument('--llama-server-url', default='http://127.0.0.1:8080/v1')
+    parser.add_argument('--llama-server-port', type=int, default=8080)
+    parser.add_argument('--llama-server-api-key', default='local-llama')
+    parser.add_argument('--llama-server-idle-seconds', type=int, default=300)
+    parser.add_argument('--llama-server-fit-target', type=int, default=2048)
+    parser.add_argument('--rocm-gpu-uuid', default='')
+    parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
     if args.discover_installed:
         args.models = list(dict.fromkeys(args.models + installed_models()))
-    configure(args.home, args.models, args.default, args.context, args.hermes_home, args.check_only)
+    llama_server = None
+    if args.llama_server_model:
+        llama_server = {
+            'model': args.llama_server_model,
+            'model_path': args.llama_server_model_path,
+            'base_url': args.llama_server_url,
+            'port': args.llama_server_port,
+            'api_key': args.llama_server_api_key,
+            'idle_seconds': args.llama_server_idle_seconds,
+            'fit_target_mib': args.llama_server_fit_target,
+            'gpu_uuid': args.rocm_gpu_uuid,
+            'is_default': args.llama_server_default,
+        }
+    configure(args.home, args.models, args.default, args.context, args.hermes_home, args.check_only, llama_server=llama_server)
 
 
 if __name__ == '__main__':

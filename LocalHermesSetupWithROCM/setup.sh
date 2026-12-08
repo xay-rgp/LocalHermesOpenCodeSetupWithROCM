@@ -92,6 +92,13 @@ fi
 if [[ -n "$GPU_POWER_PROFILE" ]]; then
   [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
 fi
+LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
+LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
+LLAMA_SERVER_PORT="${LLAMA_SERVER_PORT:-8080}"
+LLAMA_SERVER_API_KEY="${LLAMA_SERVER_API_KEY:-local-llama}"
+LLAMA_SERVER_IDLE_SECONDS="${LLAMA_SERVER_IDLE_SECONDS:-300}"
+LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-2048}"
+LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
   HAS_MODEL_SAMPLING_PARAMS=true
@@ -137,6 +144,11 @@ PLAN
 4. Install Hermes CLI (channel=$HERMES_CHANNEL) as this user (OpenCode is installed via pacman).
 5. Generate a short response with the default model ($ACTIVE_MODEL) and verify ROCm GPU use.
 6. Configure Hermes and OpenCode for local Ollama; default=$ACTIVE_MODEL.
+PLAN
+  if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
+    echo "   Configure local llama-server model $LLAMA_SERVER_MODEL at http://127.0.0.1:$LLAMA_SERVER_PORT/v1 (default=$LLAMA_SERVER_DEFAULT)."
+  fi
+  cat <<PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
@@ -151,9 +163,24 @@ export PATH="$HOME/.local/bin:$PATH"
 export OLLAMA_HOST=127.0.0.1:11434
 
 configure_agents() {
+  local extra_args=()
+  if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
+    extra_args+=(--llama-server-model "$LLAMA_SERVER_MODEL"
+                 --llama-server-model-path "$LLAMA_SERVER_MODEL_PATH"
+                 --llama-server-url "http://127.0.0.1:$LLAMA_SERVER_PORT/v1"
+                 --llama-server-port "$LLAMA_SERVER_PORT"
+                 --llama-server-api-key "$LLAMA_SERVER_API_KEY"
+                 --llama-server-idle-seconds "$LLAMA_SERVER_IDLE_SECONDS"
+                 --llama-server-fit-target "$LLAMA_SERVER_FIT_TARGET_MIB"
+                 --rocm-gpu-uuid "$ROCM_GPU_UUID")
+    if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
+      extra_args+=(--llama-server-default)
+    fi
+  fi
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" \
     --context "$CONTEXT_LENGTH" --hermes-home "${HERMES_HOME:-$HOME/.hermes}" \
-    --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]}" "$@"
+    --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]}" \
+    "${extra_args[@]}" "$@"
 }
 
 apply_gpu_power_profile() {

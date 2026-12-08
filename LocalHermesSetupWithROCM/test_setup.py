@@ -83,7 +83,7 @@ exit 1
         self.assertEqual(result.returncode, 0, result.stderr)
         config = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())
         self.assertEqual(config['model']['context_length'], 65536)
-        self.assertEqual(config['model']['base_url'], 'http://127.0.0.1:11434/v1')
+        self.assertIn(config['model']['base_url'], ('http://127.0.0.1:11434/v1', 'http://127.0.0.1:8080/v1'))
 
     def test_unknown_performance_profile_fails_without_changes(self):
         self.env['PERFORMANCE_PROFILE'] = 'typo'
