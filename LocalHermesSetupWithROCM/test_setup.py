@@ -297,6 +297,11 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell install simulation requires non-root Arch host')
     def test_local_gguf_model_is_imported_and_configured(self):
+        config = self.repo / 'config.sh'
+        config.write_text(
+            config.read_text()
+            + '\nLOCAL_GGUF_MODELS=("gemma-4-48b-q4ks|$HOME/AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf|gemma4")\n'
+        )
         gguf = self.home / 'AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf'
         gguf.parent.mkdir(parents=True)
         gguf.write_text('dummy-gguf')
@@ -315,6 +320,28 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
         self.assertIn('gemma-4-48b-q4ks', hermes_cfg['custom_providers'][0]['models'])
         oc_cfg = (self.home / '.config/opencode/opencode.json').read_text()
         self.assertIn('"gemma-4-48b-q4ks"', oc_cfg)
+
+    def test_openuncensored_api_key_prompt(self):
+        env = self.env.copy()
+        env['OPENUNCENSORED_API_KEY_PROMPT'] = '1'
+        declined = subprocess.run(
+            ['bash', str(self.repo / 'setup.sh'), '--configure-only'],
+            env=env, input='n\n', capture_output=True, text=True, check=False)
+        self.assertEqual(declined.returncode, 0, declined.stderr)
+        self.assertFalse((self.home / '.config/local-model-setup/secrets.sh').exists())
+
+        accepted = subprocess.run(
+            ['bash', str(self.repo / 'setup.sh'), '--configure-only'],
+            env=env, input='y\nou-demo-key-123\n', capture_output=True, text=True, check=False)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        bash_secrets = self.home / '.config/local-model-setup/secrets.sh'
+        fish_secrets = self.home / '.config/fish/conf.d/local-model-setup-secrets.fish'
+        self.assertTrue(bash_secrets.is_file())
+        self.assertTrue(fish_secrets.is_file())
+        self.assertEqual(bash_secrets.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(fish_secrets.stat().st_mode & 0o777, 0o600)
+        self.assertIn('ou-demo-key-123', bash_secrets.read_text())
+        self.assertIn('ou-demo-key-123', fish_secrets.read_text())
 
 
 if __name__ == '__main__':

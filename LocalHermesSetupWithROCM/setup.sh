@@ -93,6 +93,7 @@ if [[ -n "$GPU_POWER_PROFILE" ]]; then
   [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
 fi
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
+LLAMA_SERVER_MODEL_NAME="${LLAMA_SERVER_MODEL_NAME:-}"
 LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
 LLAMA_SERVER_PORT="${LLAMA_SERVER_PORT:-8080}"
 LLAMA_SERVER_API_KEY="${LLAMA_SERVER_API_KEY:-local-llama}"
@@ -152,6 +153,7 @@ PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
+   Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
    Add shell PATH entries for Bash and Fish; back up changed existing files.
 Other downloaded models are never deleted. No changes made by this dry run.
 PLAN
@@ -162,10 +164,40 @@ fi
 export PATH="$HOME/.local/bin:$PATH"
 export OLLAMA_HOST=127.0.0.1:11434
 
+prompt_openuncensored_api_key() {
+  # Only prompt when running in an interactive terminal (or when OPENUNCENSORED_API_KEY_PROMPT=1 for tests).
+  [[ ( -t 0 && -t 1 ) || "${OPENUNCENSORED_API_KEY_PROMPT:-0}" == 1 ]] || return 0
+  local prompt_msg="Add an OpenUncensored API key for OpenCode? [y/N]: "
+  if [[ -f "$HOME/.config/local-model-setup/secrets.sh" || -n "${OPENUNCENSORED_API_KEY:-}" ]]; then
+    prompt_msg="Update your OpenUncensored API key for OpenCode? [y/N]: "
+  fi
+  local answer=""
+  read -r -p "$prompt_msg" answer || return 0
+  case "${answer,,}" in
+    y|yes)
+      local key=""
+      if [[ -t 0 ]]; then
+        read -r -s -p "Enter OPENUNCENSORED_API_KEY (input hidden): " key || return 0
+        echo
+      else
+        read -r key || return 0
+      fi
+      if [[ -n "$key" ]]; then
+        export SETUP_OPENUNCENSORED_API_KEY="$key"
+        echo "OpenUncensored API key will be saved to ~/.config/local-model-setup/secrets.sh and Fish conf.d (mode 0600)."
+      else
+        echo "Empty key entered; skipping OpenUncensored API key."
+      fi
+      ;;
+    *) ;;
+  esac
+}
+
 configure_agents() {
   local extra_args=()
   if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
     extra_args+=(--llama-server-model "$LLAMA_SERVER_MODEL"
+                 --llama-server-model-name "$LLAMA_SERVER_MODEL_NAME"
                  --llama-server-model-path "$LLAMA_SERVER_MODEL_PATH"
                  --llama-server-url "http://127.0.0.1:$LLAMA_SERVER_PORT/v1"
                  --llama-server-port "$LLAMA_SERVER_PORT"
@@ -241,6 +273,7 @@ MODELFILE
 }
 
 if [[ "$MODE" == configure-only ]]; then
+  prompt_openuncensored_api_key
   configure_agents
   echo 'Hermes and OpenCode settings updated. Ollama service context and model downloads were not changed.'
   echo 'Start a new Hermes session (/new) to load memory and recall instructions.'
@@ -310,6 +343,9 @@ if [[ "$MODE" == tune-only ]]; then
     --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
     --gpu-uuid "$ROCM_GPU_UUID"
   configure_agents
+  if [[ -n "$LLAMA_SERVER_MODEL" && -x "$HOME/.local/bin/llama-server" && -f "$LLAMA_SERVER_MODEL_PATH" ]]; then
+    systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true
+  fi
   echo 'Tuning applied. Restart Hermes; start a new session after changing context limits.'
   exit 0
 fi
@@ -357,6 +393,15 @@ ollama list
     --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
     --gpu-uuid "$ROCM_GPU_UUID"
 # Publish matching agent settings only after the server passes verification.
+prompt_openuncensored_api_key
 configure_agents
+if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
+  if [[ -x "$HOME/.local/bin/llama-server" && -f "$LLAMA_SERVER_MODEL_PATH" ]]; then
+    systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true
+  else
+    echo "Note: qwen4-llama.service was written, but ~/.local/bin/llama-server or $LLAMA_SERVER_MODEL_PATH was not found."
+    echo "See README.md for building llama.cpp with ROCm and placing the SC117 GGUF, then run: systemctl --user enable --now qwen4-llama.service"
+  fi
+fi
 echo 'Setup complete. Select JetBrainsMono Nerd Font Mono in your terminal font settings.'
 echo 'Restart your terminal and run hermes or opencode in your project directory.'

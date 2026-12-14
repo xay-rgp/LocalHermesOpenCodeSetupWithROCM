@@ -6,10 +6,7 @@ MODELS=(
 )
 # Local GGUF models imported into Ollama via `ollama create` (not `ollama pull`).
 # Format: "ollama_model_name|/path/to/model.gguf|renderer" (renderer optional, e.g. gemma4).
-LOCAL_GGUF_MODELS=(
-  "gemma-4-48b-q4ks|$HOME/AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf|gemma4"
-  "qwen4-35b-a3b-iq4xs|$HOME/AI/models/qwen4-35b-a3b/Qwen4-35B-A3B-IQ4_XS.gguf|qwen4"
-)
+LOCAL_GGUF_MODELS=()
 DEFAULT_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
 
 # Tuned Ollama alias built locally from DEFAULT_MODEL (zero extra disk space).
@@ -60,6 +57,7 @@ HERMES_CHANNEL="stable"
 # Local llama-server model (OpenAI-compatible API, separate from Ollama).
 # Set LLAMA_SERVER_MODEL="" to disable llama-server integration.
 LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
+LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
 LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"

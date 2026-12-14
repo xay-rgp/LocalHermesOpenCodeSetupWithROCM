@@ -277,19 +277,66 @@ class ConfigurationTests(unittest.TestCase):
         self.run_configuration()
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertTrue(oc['custom_flag'])
-        self.assertEqual(oc['model'], 'opencode/deepseek-v4.1-flash-free')
+        self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
         self.assertEqual(oc['small_model'], 'opencode/deepseek-v4.1-flash-free')
         self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 16384, 'keep': {'tokens': 8000}})
+        self.assertIn('openuncensored', oc['provider'])
         for m in self.models:
             self.assertEqual(oc['provider']['ollama']['models'][m]['limit'], {'context': 65536, 'output': 16384})
         cli = json.loads((self.home / '.config/opencode/cli.json').read_text())
-        self.assertEqual(cli['theme'], {'name': 'mercury'})
+        self.assertEqual(cli['theme'], {'name': 'system'})
+        self.assertTrue(cli['animations'])
+        self.assertEqual(cli['session'], {'sidebar': 'hide'})
         self.assertEqual(cli['extra'], 1)
         self.assertEqual(cli['plugins'], ['custom-plugin', '@rashidrazak/opencode-status-line'])
         self.assertTrue((self.home / '.config/opencode/skills/python-development/SKILL.md').is_file())
         self.assertFalse((self.home / '.config/opencode/service.json').exists())
         self.assertFalse((self.home / '.config/opencode/AGENTS.md').exists())
         self.assertTrue(list((self.home / '.config/opencode').glob('opencode.json.backup-*')))
+
+    def test_llama_server_sc117_configuration(self):
+        llama_server = {
+            'model': 'qwen4-35b-a3b-abliterated',
+            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
+            'model_path': str(self.home / 'models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf'),
+            'base_url': 'http://127.0.0.1:8080/v1',
+            'port': 8080,
+            'api_key': 'local-llama',
+            'idle_seconds': 300,
+            'fit_target_mib': 2048,
+            'gpu_uuid': 'GPU-4f3288ca66e47853',
+            'is_default': True,
+        }
+        configure(self.home, self.models, self.models[0], context=65536, llama_server=llama_server)
+        oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
+        self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(
+            oc['provider']['llama-cpp']['models']['qwen4-35b-a3b-abliterated']['name'],
+            'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
+        )
+        hermes = self.read('.hermes/config.yaml')
+        self.assertEqual(hermes['model']['default'], 'qwen4-35b-a3b-abliterated')
+        self.assertEqual(hermes['model']['base_url'], 'http://127.0.0.1:8080/v1')
+        self.assertIn('[qwen4-35b-a3b-abliterated]', (self.home / '.config/llama-server/qwen4-preset.ini').read_text())
+        self.assertIn('Unloading idle model', (self.home / '.local/bin/qwen4-llama-router').read_text())
+        self.assertIn('SC117 Qwen4-35B-A3B Abliterated', (self.home / '.config/systemd/user/qwen4-llama.service').read_text())
+        self.assertIn('function qwen4', (self.home / '.config/fish/functions/qwen4.fish').read_text())
+
+    def test_openuncensored_api_key_saved_with_0600_mode(self):
+        self.run_configuration()
+        self.assertFalse((self.home / '.config/local-model-setup/secrets.sh').exists())
+        self.assertFalse((self.home / '.config/fish/conf.d/local-model-setup-secrets.fish').exists())
+        self.assertIn('secrets.sh', (self.home / '.config/local-model-setup/path.sh').read_text())
+
+        configure(self.home, self.models, self.models[0], context=65536, openuncensored_api_key="sk-test'key")
+        bash_secrets = self.home / '.config/local-model-setup/secrets.sh'
+        fish_secrets = self.home / '.config/fish/conf.d/local-model-setup-secrets.fish'
+        self.assertTrue(bash_secrets.is_file())
+        self.assertTrue(fish_secrets.is_file())
+        self.assertEqual(bash_secrets.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(fish_secrets.stat().st_mode & 0o777, 0o600)
+        self.assertIn('export OPENUNCENSORED_API_KEY=', bash_secrets.read_text())
+        self.assertIn("set -gx OPENUNCENSORED_API_KEY 'sk-test\\'key'", fish_secrets.read_text())
 
     def test_bad_opencode_json_fails_before_any_writes(self):
         path = self.home / '.config/opencode/opencode.json'
