@@ -31,6 +31,7 @@
     "ollama": {
       "models": {
         "prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S": {
+          "tool_call": true,
           "limit": {
             "context": 65536,
             "output": 16384
