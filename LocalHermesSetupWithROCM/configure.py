@@ -123,6 +123,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
             existing_limit = {}
         ollama_models[name] = {
             **existing_entry,
+            'tool_call': True,
             'limit': {
                 **existing_limit,
                 'context': context,
@@ -317,22 +318,26 @@ esac
         llama_model = llama_server['model']
         llama_port = str(llama_server.get('port', 8080))
         llama_idle = int(llama_server.get('idle_seconds', 300))
-        llama_fit_target = int(llama_server.get('fit_target_mib', 2048))
+        llama_fit_target = int(llama_server.get('fit_target_mib', 1024))
+        llama_kv_cache = llama_server.get('kv_cache_type', 'q4_0')
+        llama_device = llama_server.get('device', '').strip()
         gpu_uuid = llama_server.get('gpu_uuid', '')
         preset_path = home / '.config/llama-server/qwen4-preset.ini'
         router_path = home / '.local/bin/qwen4-llama-router'
         service_path = home / '.config/systemd/user/qwen4-llama.service'
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
+        device_line = f'device = {llama_device}\n' if llama_device else ''
         pending[preset_path] = (
             'version = 1\n\n'
             f'[{llama_model}]\n'
             f'model = {llama_server["model_path"]}\n'
+            f'{device_line}'
             'fit = on\n'
             f'fit-target = {llama_fit_target}\n'
             'flash-attn = on\n'
-            'cache-type-k = q8_0\n'
-            'cache-type-v = q8_0\n'
+            f'cache-type-k = {llama_kv_cache}\n'
+            f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
             'parallel = 1\n'
             'threads = 8\n'
@@ -550,7 +555,9 @@ def main():
     parser.add_argument('--llama-server-port', type=int, default=8080)
     parser.add_argument('--llama-server-api-key', default='local-llama')
     parser.add_argument('--llama-server-idle-seconds', type=int, default=300)
-    parser.add_argument('--llama-server-fit-target', type=int, default=2048)
+    parser.add_argument('--llama-server-fit-target', type=int, default=1024)
+    parser.add_argument('--llama-server-kv-cache', default='q4_0')
+    parser.add_argument('--llama-server-device', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
@@ -567,6 +574,8 @@ def main():
             'api_key': args.llama_server_api_key,
             'idle_seconds': args.llama_server_idle_seconds,
             'fit_target_mib': args.llama_server_fit_target,
+            'kv_cache_type': args.llama_server_kv_cache,
+            'device': args.llama_server_device,
             'gpu_uuid': args.rocm_gpu_uuid,
             'is_default': args.llama_server_default,
         }

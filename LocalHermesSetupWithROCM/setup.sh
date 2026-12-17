@@ -98,7 +98,9 @@ LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
 LLAMA_SERVER_PORT="${LLAMA_SERVER_PORT:-8080}"
 LLAMA_SERVER_API_KEY="${LLAMA_SERVER_API_KEY:-local-llama}"
 LLAMA_SERVER_IDLE_SECONDS="${LLAMA_SERVER_IDLE_SECONDS:-300}"
-LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-2048}"
+LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-1024}"
+LLAMA_SERVER_KV_CACHE_TYPE="${LLAMA_SERVER_KV_CACHE_TYPE:-q4_0}"
+LLAMA_SERVER_DEVICE="${LLAMA_SERVER_DEVICE:-}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
@@ -204,6 +206,8 @@ configure_agents() {
                  --llama-server-api-key "$LLAMA_SERVER_API_KEY"
                  --llama-server-idle-seconds "$LLAMA_SERVER_IDLE_SECONDS"
                  --llama-server-fit-target "$LLAMA_SERVER_FIT_TARGET_MIB"
+                 --llama-server-kv-cache "$LLAMA_SERVER_KV_CACHE_TYPE"
+                 --llama-server-device "$LLAMA_SERVER_DEVICE"
                  --rocm-gpu-uuid "$ROCM_GPU_UUID")
     if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
       extra_args+=(--llama-server-default)
@@ -217,17 +221,34 @@ configure_agents() {
 
 apply_gpu_power_profile() {
   [[ -n "$GPU_POWER_PROFILE" ]] || return 0
-  local card vram
+  local card vram matched=false
   for card in /sys/class/drm/card[0-9]/device; do
     [[ -f "$card/power_dpm_force_performance_level" && -f "$card/pp_power_profile_mode" && -f "$card/mem_info_vram_total" ]] || continue
     vram=$(cat "$card/mem_info_vram_total" 2>/dev/null || echo 0)
     # Target the discrete GPU (> 2 GiB VRAM), skipping small iGPUs.
     if [[ "$vram" =~ ^[0-9]+$ ]] && (( vram > 2147483648 )); then
+      matched=true
       echo "Setting AMD GPU power profile ($card) to $GPU_POWER_PROFILE..."
       sudo sh -c 'echo manual > "$1/power_dpm_force_performance_level" && echo "$2" > "$1/pp_power_profile_mode"' \
         _ "$card" "$GPU_POWER_PROFILE" || echo "Warning: could not set GPU power profile on $card." >&2
     fi
   done
+  if [[ "$matched" == true ]]; then
+    local unit=/etc/systemd/system/amd-gpu-power-profile.service
+    sudo tee "$unit" >/dev/null <<EOF
+[Unit]
+Description=Set AMD discrete GPU power profile to ${GPU_POWER_PROFILE} (COMPUTE)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'for c in /sys/class/drm/card[0-9]/device; do [ -f "\$c/mem_info_vram_total" ] || continue; v=\$(cat "\$c/mem_info_vram_total" 2>/dev/null || echo 0); if [ "\$v" -gt 2147483648 ]; then echo manual > "\$c/power_dpm_force_performance_level" && echo ${GPU_POWER_PROFILE} > "\$c/pp_power_profile_mode"; fi; done'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    sudo systemctl daemon-reload >/dev/null 2>&1 && sudo systemctl enable amd-gpu-power-profile.service >/dev/null 2>&1 || true
+  fi
 }
 
 append_sampling_parameters() {

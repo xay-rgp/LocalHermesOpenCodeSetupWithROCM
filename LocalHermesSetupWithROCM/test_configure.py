@@ -282,6 +282,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 16384, 'keep': {'tokens': 8000}})
         self.assertIn('openuncensored', oc['provider'])
         for m in self.models:
+            self.assertTrue(oc['provider']['ollama']['models'][m]['tool_call'])
             self.assertEqual(oc['provider']['ollama']['models'][m]['limit'], {'context': 65536, 'output': 16384})
         cli = json.loads((self.home / '.config/opencode/cli.json').read_text())
         self.assertEqual(cli['theme'], {'name': 'system'})
@@ -303,7 +304,9 @@ class ConfigurationTests(unittest.TestCase):
             'port': 8080,
             'api_key': 'local-llama',
             'idle_seconds': 300,
-            'fit_target_mib': 2048,
+            'fit_target_mib': 1024,
+            'kv_cache_type': 'q4_0',
+            'device': 'Vulkan0',
             'gpu_uuid': 'GPU-4f3288ca66e47853',
             'is_default': True,
         }
@@ -317,7 +320,12 @@ class ConfigurationTests(unittest.TestCase):
         hermes = self.read('.hermes/config.yaml')
         self.assertEqual(hermes['model']['default'], 'qwen4-35b-a3b-abliterated')
         self.assertEqual(hermes['model']['base_url'], 'http://127.0.0.1:8080/v1')
-        self.assertIn('[qwen4-35b-a3b-abliterated]', (self.home / '.config/llama-server/qwen4-preset.ini').read_text())
+        preset_text = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
+        self.assertIn('[qwen4-35b-a3b-abliterated]', preset_text)
+        self.assertIn('device = Vulkan0', preset_text)
+        self.assertIn('fit-target = 1024', preset_text)
+        self.assertIn('cache-type-k = q4_0', preset_text)
+        self.assertIn('cache-type-v = q4_0', preset_text)
         self.assertIn('Unloading idle model', (self.home / '.local/bin/qwen4-llama-router').read_text())
         self.assertIn('SC117 Qwen4-35B-A3B Abliterated', (self.home / '.config/systemd/user/qwen4-llama.service').read_text())
         self.assertIn('function qwen4', (self.home / '.config/fish/functions/qwen4.fish').read_text())

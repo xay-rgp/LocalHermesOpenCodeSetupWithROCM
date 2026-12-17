@@ -4,7 +4,7 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router at `http://127.0.0.1:8080/v1` (`ctx-size=65536`, `fit=on`, `fit-target=2048` MiB, `flash-attn=on`, `q8_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
+- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router at `http://127.0.0.1:8080/v1` (`ctx-size=65536`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
 - **Local Ollama model (`http://127.0.0.1:11434/v1`):**
   - `prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S` (pulled automatically and baked with `num_ctx=65536`, `temperature=1.0`, `top_k=64`, `top_p=0.95`, `repeat_penalty=1.12`, `repeat_last_n=256`).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=65536`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
@@ -33,12 +33,14 @@ LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
 LLAMA_SERVER_IDLE_SECONDS=300
-LLAMA_SERVER_FIT_TARGET_MIB=2048
+LLAMA_SERVER_FIT_TARGET_MIB=1024
+LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
+LLAMA_SERVER_DEVICE="Vulkan0"
 LLAMA_SERVER_DEFAULT=1
 ```
 
 `configure.py` deploys the complete router stack:
-- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit = on`, `fit-target = 2048`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 65536`, `parallel = 1`, `threads = 8`, `jinja = true`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, `temp = 1.0`, `top-p = 0.95`, `top-k = 20`, `min-p = 0`).
+- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`device = Vulkan0`, `fit = on`, `fit-target = 1024`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `parallel = 1`, `threads = 8`, `jinja = true`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, `temp = 1.0`, `top-p = 0.95`, `top-k = 20`, `min-p = 0`).
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` with a background idle watcher that calls `/models/unload` after `LLAMA_IDLE_SECONDS` (300s) to free VRAM.
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
@@ -47,19 +49,17 @@ LLAMA_SERVER_DEFAULT=1
 
 To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machine:
 
-1. **Build `llama.cpp` with ROCm** and symlink `llama-server` to `~/.local/bin/llama-server`:
+1. **Build `llama.cpp` with Vulkan** (fastest on RDNA 4 / `gfx1200`: ~100 tok/s vs. ~78 tok/s on ROCm) and symlink `llama-server` to `~/.local/bin/llama-server`:
    ```sh
+   sudo pacman -S --needed cmake ninja shaderc vulkan-headers spirv-headers vulkan-radeon
    git clone https://github.com/ggml-org/llama.cpp.git ~/src/llama.cpp
-   cmake -S ~/src/llama.cpp -B ~/src/llama.cpp/build \
+   cmake -S ~/src/llama.cpp -B ~/src/llama.cpp/build-vulkan -G Ninja \
      -DCMAKE_BUILD_TYPE=Release \
-     -DGGML_HIP=ON \
-     -DAMDGPU_TARGETS=gfx1200 \
-     -DGGML_HIP_GRAPHS=ON \
-     -DGGML_HIP_MMQ_MFMA=ON \
-     -DGGML_HIP_NO_VMM=ON
-   cmake --build ~/src/llama.cpp/build --target llama-server -j
+     -DGGML_VULKAN=ON \
+     -DGGML_NATIVE=ON
+   cmake --build ~/src/llama.cpp/build-vulkan --target llama-server -j
    mkdir -p ~/.local/bin
-   ln -sf ~/src/llama.cpp/build/bin/llama-server ~/.local/bin/llama-server
+   ln -sf ~/src/llama.cpp/build-vulkan/bin/llama-server ~/.local/bin/llama-server
    ```
 2. **Place the SC117 split GGUF** in `~/models/qwen4-sc117/`:
    - `~/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf`
