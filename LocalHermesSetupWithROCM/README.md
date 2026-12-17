@@ -4,7 +4,7 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router at `http://127.0.0.1:8080/v1` (`ctx-size=65536`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
+- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=65536`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
 - **Local Ollama model (`http://127.0.0.1:11434/v1`):**
   - `prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S` (pulled automatically and baked with `num_ctx=65536`, `temperature=1.0`, `top_k=64`, `top_p=0.95`, `repeat_penalty=1.12`, `repeat_last_n=256`).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=65536`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
@@ -105,13 +105,14 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 
 - **System packages:** `ollama`, `ollama-rocm`, `opencode`, `git`, `curl`, `tar`, `python`, `python-yaml`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`.
 - **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=65536`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
-- **AMD discrete GPU power profile:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM during `install` and `--tune-only`.
+- **AMD discrete GPU power profile:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM during `install` and `--tune-only`, and installs/enables `/etc/systemd/system/amd-gpu-power-profile.service` so `COMPUTE` persists across reboots.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
   - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers.
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
-  - `skills/`: deploys all bundled OpenCode skills atomically with backups on change.
+  - `skills/`: deploys all 36 bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change.
+  - Upstream skills (`~/.agents/skills/`): installs the 25 skills listed in `OPENCODE_SKILLS` via `npx skills add` (`obra/superpowers`, `mattpocock/skills`, `vercel-labs/*`, `anthropics/skills`, `hardikpandya/stop-slop`, `tt-a1i/archify`, `adobe/skills`, `gonzalezpazmonica/savia`), skipping any already installed.
   - `service.json`, `AGENTS.md`, and `memories/` are never overwritten.
 - **Local `llama-server` router:** `~/.config/llama-server/qwen4-preset.ini`, `~/.local/bin/qwen4-llama-router`, `~/.config/systemd/user/qwen4-llama.service`, and `~/.config/fish/functions/qwen4.fish`.
 - **`~/.ollama/config.json`:** Hermes launch model selections.
@@ -119,11 +120,11 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 
 Changed existing configuration files receive timestamped `.backup-*` siblings. Unrelated YAML/JSON settings, permissions, other providers, and existing plugin entries are preserved. Repeated configuration runs make no writes when nothing changes.
 
-To undo the Ollama service configuration, remove `/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf` and run `sudo systemctl daemon-reload && sudo systemctl restart ollama`. Restore individual YAML, JSON, or shell files from their `.backup-*` siblings as needed.
+To undo the Ollama service configuration, remove `/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf` (and `/etc/systemd/system/amd-gpu-power-profile.service` if desired) and run `sudo systemctl daemon-reload && sudo systemctl restart ollama`. Restore individual YAML, JSON, or shell files from their `.backup-*` siblings as needed.
 
 ## Select the RX 9060 XT
 
-`config.sh` sets `ROCM_GPU_UUID="GPU-4f3288ca66e47853"` for this machine's RX 9060 XT. It is written as `ROCR_VISIBLE_DEVICES` in both the Ollama systemd drop-in and `qwen4-llama.service` so ROCm ignores the iGPU. On another machine, replace this UUID with the desired GPU's `Uuid` from `sudo -u ollama /opt/rocm/bin/rocminfo` before running setup.
+`config.sh` sets `ROCM_GPU_UUID="GPU-4f3288ca66e47853"` (written as `ROCR_VISIBLE_DEVICES` in the Ollama systemd drop-in and `qwen4-llama.service`) and `LLAMA_SERVER_DEVICE="Vulkan0"` (written as `device = Vulkan0` in `qwen4-preset.ini`) so both ROCm and Vulkan target the discrete RX 9060 XT and ignore the iGPU. On another machine, replace `ROCM_GPU_UUID` with your GPU's `Uuid` from `sudo -u ollama /opt/rocm/bin/rocminfo` and verify the Vulkan device index with `~/.local/bin/llama-server --list-devices` before running setup.
 
 ## Conversation memory
 
@@ -149,7 +150,7 @@ python benchmark.py --model prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S --
 ```
 
 Files:
-- `config.sh`: models, sampling parameters, ROCm UUID, Ollama & `llama-server` settings
+- `config.sh`: models, sampling parameters, ROCm UUID, Ollama, `llama-server`, and `OPENCODE_SKILLS` settings
 - `setup.sh`: Arch Linux + ROCm installer and orchestrator
 - `configure.py`: backed-up YAML/JSON/INI/systemd/shell configuration deployer
 - `verify.py`: Ollama ROCm GPU & context verification
