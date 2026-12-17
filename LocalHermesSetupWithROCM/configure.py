@@ -150,6 +150,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
             **existing_llama,
             'name': default_llama_name,
             'tool_call': True,
+            'attachment': False,
+            'modalities': {'input': ['text'], 'output': ['text']},
             'limit': {
                 'context': context,
                 'output': default_output,

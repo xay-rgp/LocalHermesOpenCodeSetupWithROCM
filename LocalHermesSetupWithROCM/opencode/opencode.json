@@ -21,6 +21,11 @@
         "qwen4-35b-a3b-abliterated": {
           "name": "Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)",
           "tool_call": true,
+          "attachment": false,
+          "modalities": {
+            "input": ["text"],
+            "output": ["text"]
+          },
           "limit": {
             "context": 65536,
             "output": 16384
