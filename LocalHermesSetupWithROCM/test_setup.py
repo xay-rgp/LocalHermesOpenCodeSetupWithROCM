@@ -41,6 +41,7 @@ if [[ "$1" == pacman && "${PACMAN_FAIL:-0}" == 1 ]]; then exit 1; fi
         self.stub('ollama', 'echo "ollama $*" >> "$AUDIT_LOG"\n')
         self.stub('hermes', 'echo "hermes $*" >> "$AUDIT_LOG"\n')
         self.stub('opencode', 'echo "opencode $*" >> "$AUDIT_LOG"\n')
+        self.stub('npx', 'echo "npx $*" >> "$AUDIT_LOG"\n')
         self.stub('curl', '''echo "curl $*" >> "$AUDIT_LOG"
 if [[ "$*" == *api/version* ]]; then exit 0; fi
 if [[ "${DOWNLOAD_FAIL:-0}" == 1 ]]; then exit 22; fi
@@ -135,6 +136,7 @@ exit 1
         self.assertIn('Environment="OLLAMA_KEEP_ALIVE=30m"', calls)
         self.assertIn('hermes --version', calls)
         self.assertIn('opencode --version', calls)
+        self.assertIn('npx --yes skills add obra/superpowers -g -y -a opencode', calls)
         self.assertIn('verify', calls)
         self.assertIn('Environment="ROCR_VISIBLE_DEVICES=GPU-4f3288ca66e47853"', calls)
         self.assertTrue((self.home / '.config/opencode/opencode.json').is_file())

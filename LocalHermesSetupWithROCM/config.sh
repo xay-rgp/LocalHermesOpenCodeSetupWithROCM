@@ -67,3 +67,18 @@ LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
 # Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
 LLAMA_SERVER_DEFAULT=1
+
+# Upstream OpenCode skills installed globally (~/.agents/skills) via `npx skills add`.
+# Format: "owner/repo|skill1,skill2,..." (the 36 bundled skills in opencode/skills/ are always deployed too).
+OPENCODE_SKILLS=(
+  "obra/superpowers|brainstorming,writing-plans,executing-plans,verification-before-completion,subagent-driven-development,using-git-worktrees,finishing-a-development-branch,receiving-code-review,dispatching-parallel-agents"
+  "mattpocock/skills|grill-me,improve-codebase-architecture,to-spec"
+  "vercel-labs/skills|find-skills"
+  "vercel-labs/agent-skills|vercel-react-best-practices,web-design-guidelines"
+  "vercel-labs/agent-browser|agent-browser"
+  "anthropics/skills|frontend-design,webapp-testing,web-artifacts-builder,mcp-builder,skill-creator"
+  "hardikpandya/stop-slop|stop-slop"
+  "tt-a1i/archify|archify"
+  "adobe/skills|handover"
+  "gonzalezpazmonica/savia|codebase-map"
+)

@@ -155,6 +155,7 @@ PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
+   Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills (when npx is available).
    Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
    Add shell PATH entries for Bash and Fish; back up changed existing files.
 Other downloaded models are never deleted. No changes made by this dry run.
@@ -413,9 +414,37 @@ ollama list
 /usr/bin/python "$SCRIPT_DIR/verify.py" --model "$ACTIVE_MODEL" --context "$CONTEXT_LENGTH" \
     --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
     --gpu-uuid "$ROCM_GPU_UUID"
+install_opencode_skills() {
+  (( ${#OPENCODE_SKILLS[@]} > 0 )) || return 0
+  if ! command -v npx >/dev/null 2>&1; then
+    echo 'Note: npx not found; skipping upstream OPENCODE_SKILLS install (install nodejs/npm to enable).'
+    return 0
+  fi
+  local entry repo skill_csv skill
+  local -a skill_list missing_args
+  for entry in "${OPENCODE_SKILLS[@]}"; do
+    IFS='|' read -r repo skill_csv <<< "$entry"
+    [[ -n "$repo" && -n "$skill_csv" ]] || continue
+    IFS=',' read -r -a skill_list <<< "$skill_csv"
+    missing_args=()
+    for skill in "${skill_list[@]}"; do
+      [[ -n "$skill" ]] || continue
+      if [[ ! -d "$HOME/.agents/skills/$skill" ]]; then
+        missing_args+=(--skill "$skill")
+      fi
+    done
+    if (( ${#missing_args[@]} > 0 )); then
+      echo "Installing OpenCode skills from $repo..."
+      npx --yes skills add "$repo" -g -y -a opencode "${missing_args[@]}" \
+        || echo "Warning: failed to install skills from $repo." >&2
+    fi
+  done
+}
+
 # Publish matching agent settings only after the server passes verification.
 prompt_openuncensored_api_key
 configure_agents
+install_opencode_skills
 if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
   if [[ -x "$HOME/.local/bin/llama-server" && -f "$LLAMA_SERVER_MODEL_PATH" ]]; then
     systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true

@@ -9,7 +9,7 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
   - `prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S` (pulled automatically and baked with `num_ctx=65536`, `temperature=1.0`, `top_k=64`, `top_p=0.95`, `repeat_penalty=1.12`, `repeat_last_n=256`).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=65536`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), and all bundled `skills/`.
+- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), all 36 bundled `opencode/skills/`, and 25 upstream `OPENCODE_SKILLS` installed via `npx skills`.
 
 ## Run from Bash or Fish
 
