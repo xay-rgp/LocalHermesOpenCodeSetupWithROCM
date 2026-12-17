@@ -102,6 +102,7 @@ LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-1024}"
 LLAMA_SERVER_KV_CACHE_TYPE="${LLAMA_SERVER_KV_CACHE_TYPE:-q4_0}"
 LLAMA_SERVER_DEVICE="${LLAMA_SERVER_DEVICE:-}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
+OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
   HAS_MODEL_SAMPLING_PARAMS=true
@@ -243,7 +244,7 @@ After=multi-user.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'for c in /sys/class/drm/card[0-9]/device; do [ -f "\$c/mem_info_vram_total" ] || continue; v=\$(cat "\$c/mem_info_vram_total" 2>/dev/null || echo 0); if [ "\$v" -gt 2147483648 ]; then echo manual > "\$c/power_dpm_force_performance_level" && echo ${GPU_POWER_PROFILE} > "\$c/pp_power_profile_mode"; fi; done'
+ExecStart=/bin/sh -c 'for c in /sys/class/drm/card[0-9]/device; do [ -f "\$c/power_dpm_force_performance_level" ] && [ -f "\$c/pp_power_profile_mode" ] && [ -f "\$c/mem_info_vram_total" ] || continue; v=\$(cat "\$c/mem_info_vram_total" 2>/dev/null || echo 0); if [ "\$v" -gt 2147483648 ] 2>/dev/null; then echo manual > "\$c/power_dpm_force_performance_level" && echo ${GPU_POWER_PROFILE} > "\$c/pp_power_profile_mode"; fi; done'
 
 [Install]
 WantedBy=multi-user.target
@@ -450,7 +451,7 @@ if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
     systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true
   else
     echo "Note: qwen4-llama.service was written, but ~/.local/bin/llama-server or $LLAMA_SERVER_MODEL_PATH was not found."
-    echo "See README.md for building llama.cpp with ROCm and placing the SC117 GGUF, then run: systemctl --user enable --now qwen4-llama.service"
+    echo "See README.md for building llama.cpp with Vulkan and placing the SC117 GGUF, then run: systemctl --user enable --now qwen4-llama.service"
   fi
 fi
 echo 'Setup complete. Select JetBrainsMono Nerd Font Mono in your terminal font settings.'
