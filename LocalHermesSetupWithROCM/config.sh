@@ -36,6 +36,8 @@ FLASH_ATTENTION=1
 KV_CACHE_TYPE="q4_0"  # ~1/4 of f16 KV memory; use q8_0 or f16 if quality regresses
 # AMD discrete GPU power profile via sysfs (5 = COMPUTE removes clock ramp-up lag; empty to skip).
 GPU_POWER_PROFILE=5
+# Lower vm.swappiness to keep desktop apps out of zram while large local models are loaded (empty to skip).
+VM_SWAPPINESS=20
 
 # Opt in with: PERFORMANCE_PROFILE=speed bash setup.sh --tune-only
 # A smaller context leaves more VRAM for model layers, reducing CPU offload.
@@ -65,6 +67,12 @@ LLAMA_SERVER_IDLE_SECONDS=300
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
+# Optional secondary Gemma 4 model served through the same llama-server router (reuses Ollama's GGUF blob, zero extra disk).
+LLAMA_SERVER_GEMMA_MODEL="gemma-4-26b-a4b-abliterated"
+LLAMA_SERVER_GEMMA_NAME="Gemma 4 26B-A4B Abliterated (Q4_K_S, Vulkan)"
+LLAMA_SERVER_GEMMA_OLLAMA_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
+LLAMA_SERVER_GEMMA_PATH=""
+LLAMA_SERVER_GEMMA_FIT_TARGET_MIB=512
 # Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
 LLAMA_SERVER_DEFAULT=1
 

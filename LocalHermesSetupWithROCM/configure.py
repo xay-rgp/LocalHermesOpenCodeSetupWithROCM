@@ -157,6 +157,23 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 'output': default_output,
             },
         }
+        gemma_model = llama_server.get('gemma_model', '').strip()
+        gemma_path = llama_server.get('gemma_path', '').strip()
+        if gemma_model and gemma_path:
+            existing_gemma = llama_models.get(gemma_model, {})
+            if not isinstance(existing_gemma, dict):
+                existing_gemma = {}
+            llama_models[gemma_model] = {
+                **existing_gemma,
+                'name': llama_server.get('gemma_name') or existing_gemma.get('name') or f'{gemma_model} (local llama.cpp)',
+                'tool_call': True,
+                'attachment': False,
+                'modalities': {'input': ['text'], 'output': ['text']},
+                'limit': {
+                    'context': context,
+                    'output': default_output,
+                },
+            }
         llama_provider.update({
             'npm': '@ai-sdk/openai-compatible',
             'name': llama_provider.get('name', 'llama.cpp (local)'),
@@ -330,6 +347,31 @@ esac
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
         device_line = f'device = {llama_device}\n' if llama_device else ''
+        gemma_model = llama_server.get('gemma_model', '').strip()
+        gemma_path = llama_server.get('gemma_path', '').strip()
+        gemma_fit_target = int(llama_server.get('gemma_fit_target_mib', 512))
+        gemma_section = ''
+        if gemma_model and gemma_path:
+            gemma_section = (
+                f'\n[{gemma_model}]\n'
+                f'model = {gemma_path}\n'
+                f'{device_line}'
+                'fit = on\n'
+                f'fit-target = {gemma_fit_target}\n'
+                'flash-attn = on\n'
+                f'cache-type-k = {llama_kv_cache}\n'
+                f'cache-type-v = {llama_kv_cache}\n'
+                f'ctx-size = {context}\n'
+                'ubatch-size = 256\n'
+                'parallel = 1\n'
+                'threads = 6\n'
+                'jinja = true\n'
+                'temp = 1.0\n'
+                'top-p = 0.95\n'
+                'top-k = 64\n'
+                'repeat-penalty = 1.12\n'
+                'repeat-last-n = 256\n'
+            )
         pending[preset_path] = (
             'version = 1\n\n'
             f'[{llama_model}]\n'
@@ -351,6 +393,7 @@ esac
             'top-p = 0.95\n'
             'top-k = 20\n'
             'min-p = 0\n'
+            f'{gemma_section}'
         )
         pending[router_path] = (
             '#!/usr/bin/env python3\n'
@@ -546,6 +589,28 @@ def installed_models():
         return list(dict.fromkeys(names))
 
 
+def resolve_ollama_gguf_blob(model_name):
+    """Return a readable local GGUF blob path for an Ollama model via /api/show, or ''."""
+    if not model_name:
+        return ''
+    try:
+        req = urllib.request.Request(
+            'http://127.0.0.1:11434/api/show',
+            data=json.dumps({'name': model_name}).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+        )
+        with urllib.request.urlopen(req, timeout=2) as response:
+            info = json.load(response)
+        for line in str(info.get('modelfile', '')).splitlines():
+            if line.startswith('FROM '):
+                candidate = line[5:].strip()
+                if candidate and os.access(candidate, os.R_OK):
+                    return candidate
+    except (OSError, ValueError, urllib.error.URLError):
+        pass
+    return ''
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--home', type=Path, required=True)
@@ -565,6 +630,11 @@ def main():
     parser.add_argument('--llama-server-fit-target', type=int, default=1024)
     parser.add_argument('--llama-server-kv-cache', default='q4_0')
     parser.add_argument('--llama-server-device', default='')
+    parser.add_argument('--llama-server-gemma-model', default='')
+    parser.add_argument('--llama-server-gemma-name', default='')
+    parser.add_argument('--llama-server-gemma-ollama-model', default='')
+    parser.add_argument('--llama-server-gemma-path', default='')
+    parser.add_argument('--llama-server-gemma-fit-target', type=int, default=512)
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
@@ -583,6 +653,10 @@ def main():
             'fit_target_mib': args.llama_server_fit_target,
             'kv_cache_type': args.llama_server_kv_cache,
             'device': args.llama_server_device,
+            'gemma_model': args.llama_server_gemma_model,
+            'gemma_name': args.llama_server_gemma_name,
+            'gemma_path': args.llama_server_gemma_path or resolve_ollama_gguf_blob(args.llama_server_gemma_ollama_model),
+            'gemma_fit_target_mib': args.llama_server_gemma_fit_target,
             'gpu_uuid': args.rocm_gpu_uuid,
             'is_default': args.llama_server_default,
         }

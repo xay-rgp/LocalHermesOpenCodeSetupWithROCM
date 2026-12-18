@@ -69,6 +69,7 @@ MODEL_TOP_P="${MODEL_TOP_P:-}"
 MODEL_REPEAT_PENALTY="${MODEL_REPEAT_PENALTY:-}"
 MODEL_REPEAT_LAST_N="${MODEL_REPEAT_LAST_N:-}"
 GPU_POWER_PROFILE="${GPU_POWER_PROFILE:-}"
+VM_SWAPPINESS="${VM_SWAPPINESS:-}"
 if [[ -n "$TUNED_MODEL_NAME" ]]; then
   [[ "$TUNED_MODEL_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { echo "Invalid TUNED_MODEL_NAME: $TUNED_MODEL_NAME" >&2; exit 2; }
   [[ "$TUNED_MODEL_NUM_GPU" =~ ^[1-9][0-9]*$ ]] || { echo 'TUNED_MODEL_NUM_GPU must be a positive integer.' >&2; exit 2; }
@@ -92,6 +93,9 @@ fi
 if [[ -n "$GPU_POWER_PROFILE" ]]; then
   [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
 fi
+if [[ -n "$VM_SWAPPINESS" ]]; then
+  [[ "$VM_SWAPPINESS" =~ ^[0-9]+$ ]] || { echo 'VM_SWAPPINESS must be a non-negative integer.' >&2; exit 2; }
+fi
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_MODEL_NAME="${LLAMA_SERVER_MODEL_NAME:-}"
 LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
@@ -101,6 +105,11 @@ LLAMA_SERVER_IDLE_SECONDS="${LLAMA_SERVER_IDLE_SECONDS:-300}"
 LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-1024}"
 LLAMA_SERVER_KV_CACHE_TYPE="${LLAMA_SERVER_KV_CACHE_TYPE:-q4_0}"
 LLAMA_SERVER_DEVICE="${LLAMA_SERVER_DEVICE:-}"
+LLAMA_SERVER_GEMMA_MODEL="${LLAMA_SERVER_GEMMA_MODEL:-}"
+LLAMA_SERVER_GEMMA_NAME="${LLAMA_SERVER_GEMMA_NAME:-}"
+LLAMA_SERVER_GEMMA_OLLAMA_MODEL="${LLAMA_SERVER_GEMMA_OLLAMA_MODEL:-}"
+LLAMA_SERVER_GEMMA_PATH="${LLAMA_SERVER_GEMMA_PATH:-}"
+LLAMA_SERVER_GEMMA_FIT_TARGET_MIB="${LLAMA_SERVER_GEMMA_FIT_TARGET_MIB:-512}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
@@ -211,6 +220,13 @@ configure_agents() {
                  --llama-server-kv-cache "$LLAMA_SERVER_KV_CACHE_TYPE"
                  --llama-server-device "$LLAMA_SERVER_DEVICE"
                  --rocm-gpu-uuid "$ROCM_GPU_UUID")
+    if [[ -n "$LLAMA_SERVER_GEMMA_MODEL" ]]; then
+      extra_args+=(--llama-server-gemma-model "$LLAMA_SERVER_GEMMA_MODEL"
+                   --llama-server-gemma-name "$LLAMA_SERVER_GEMMA_NAME"
+                   --llama-server-gemma-ollama-model "$LLAMA_SERVER_GEMMA_OLLAMA_MODEL"
+                   --llama-server-gemma-path "$LLAMA_SERVER_GEMMA_PATH"
+                   --llama-server-gemma-fit-target "$LLAMA_SERVER_GEMMA_FIT_TARGET_MIB")
+    fi
     if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
       extra_args+=(--llama-server-default)
     fi
@@ -251,6 +267,14 @@ WantedBy=multi-user.target
 EOF
     sudo systemctl daemon-reload >/dev/null 2>&1 && sudo systemctl enable amd-gpu-power-profile.service >/dev/null 2>&1 || true
   fi
+}
+
+apply_vm_swappiness() {
+  [[ -n "$VM_SWAPPINESS" ]] || return 0
+  echo "Setting vm.swappiness=$VM_SWAPPINESS (persisted in /etc/sysctl.d/99-local-ai-swappiness.conf)..."
+  printf 'vm.swappiness=%s\n' "$VM_SWAPPINESS" | sudo tee /etc/sysctl.d/99-local-ai-swappiness.conf >/dev/null \
+    && sudo sysctl -w "vm.swappiness=$VM_SWAPPINESS" >/dev/null 2>&1 \
+    || echo "Warning: could not set vm.swappiness=$VM_SWAPPINESS." >&2
 }
 
 append_sampling_parameters() {
@@ -358,6 +382,7 @@ for ((attempt=0; attempt<60; attempt++)); do
 done
 [[ "$ready" == true ]] || { echo 'Ollama failed to start. Run: journalctl -u ollama -n 100' >&2; exit 1; }
 apply_gpu_power_profile
+apply_vm_swappiness
 
 if [[ "$MODE" == tune-only ]]; then
   create_tuned_model
