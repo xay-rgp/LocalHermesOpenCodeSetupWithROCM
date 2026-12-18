@@ -69,7 +69,6 @@ MODEL_TOP_P="${MODEL_TOP_P:-}"
 MODEL_REPEAT_PENALTY="${MODEL_REPEAT_PENALTY:-}"
 MODEL_REPEAT_LAST_N="${MODEL_REPEAT_LAST_N:-}"
 GPU_POWER_PROFILE="${GPU_POWER_PROFILE:-}"
-VM_SWAPPINESS="${VM_SWAPPINESS:-}"
 if [[ -n "$TUNED_MODEL_NAME" ]]; then
   [[ "$TUNED_MODEL_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { echo "Invalid TUNED_MODEL_NAME: $TUNED_MODEL_NAME" >&2; exit 2; }
   [[ "$TUNED_MODEL_NUM_GPU" =~ ^[1-9][0-9]*$ ]] || { echo 'TUNED_MODEL_NUM_GPU must be a positive integer.' >&2; exit 2; }
@@ -93,9 +92,6 @@ fi
 if [[ -n "$GPU_POWER_PROFILE" ]]; then
   [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
 fi
-if [[ -n "$VM_SWAPPINESS" ]]; then
-  [[ "$VM_SWAPPINESS" =~ ^[0-9]+$ ]] || { echo 'VM_SWAPPINESS must be a non-negative integer.' >&2; exit 2; }
-fi
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_MODEL_NAME="${LLAMA_SERVER_MODEL_NAME:-}"
 LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
@@ -109,7 +105,7 @@ LLAMA_SERVER_GEMMA_MODEL="${LLAMA_SERVER_GEMMA_MODEL:-}"
 LLAMA_SERVER_GEMMA_NAME="${LLAMA_SERVER_GEMMA_NAME:-}"
 LLAMA_SERVER_GEMMA_OLLAMA_MODEL="${LLAMA_SERVER_GEMMA_OLLAMA_MODEL:-}"
 LLAMA_SERVER_GEMMA_PATH="${LLAMA_SERVER_GEMMA_PATH:-}"
-LLAMA_SERVER_GEMMA_FIT_TARGET_MIB="${LLAMA_SERVER_GEMMA_FIT_TARGET_MIB:-512}"
+LLAMA_SERVER_GEMMA_FIT_TARGET_MIB="${LLAMA_SERVER_GEMMA_FIT_TARGET_MIB:-256}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
@@ -269,14 +265,6 @@ EOF
   fi
 }
 
-apply_vm_swappiness() {
-  [[ -n "$VM_SWAPPINESS" ]] || return 0
-  echo "Setting vm.swappiness=$VM_SWAPPINESS (persisted in /etc/sysctl.d/99-local-ai-swappiness.conf)..."
-  printf 'vm.swappiness=%s\n' "$VM_SWAPPINESS" | sudo tee /etc/sysctl.d/99-local-ai-swappiness.conf >/dev/null \
-    && sudo sysctl -w "vm.swappiness=$VM_SWAPPINESS" >/dev/null 2>&1 \
-    || echo "Warning: could not set vm.swappiness=$VM_SWAPPINESS." >&2
-}
-
 append_sampling_parameters() {
   local modelfile="$1"
   [[ -z "$MODEL_TEMPERATURE" ]] || printf 'PARAMETER temperature %s\n' "$MODEL_TEMPERATURE" >> "$modelfile"
@@ -382,7 +370,6 @@ for ((attempt=0; attempt<60; attempt++)); do
 done
 [[ "$ready" == true ]] || { echo 'Ollama failed to start. Run: journalctl -u ollama -n 100' >&2; exit 1; }
 apply_gpu_power_profile
-apply_vm_swappiness
 
 if [[ "$MODE" == tune-only ]]; then
   create_tuned_model

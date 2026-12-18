@@ -349,7 +349,7 @@ esac
         device_line = f'device = {llama_device}\n' if llama_device else ''
         gemma_model = llama_server.get('gemma_model', '').strip()
         gemma_path = llama_server.get('gemma_path', '').strip()
-        gemma_fit_target = int(llama_server.get('gemma_fit_target_mib', 512))
+        gemma_fit_target = int(llama_server.get('gemma_fit_target_mib', 256))
         gemma_section = ''
         if gemma_model and gemma_path:
             gemma_section = (
@@ -362,9 +362,8 @@ esac
                 f'cache-type-k = {llama_kv_cache}\n'
                 f'cache-type-v = {llama_kv_cache}\n'
                 f'ctx-size = {context}\n'
-                'ubatch-size = 256\n'
                 'parallel = 1\n'
-                'threads = 6\n'
+                'threads = 8\n'
                 'jinja = true\n'
                 'temp = 1.0\n'
                 'top-p = 0.95\n'
@@ -383,9 +382,8 @@ esac
             f'cache-type-k = {llama_kv_cache}\n'
             f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
-            'ubatch-size = 256\n'
             'parallel = 1\n'
-            'threads = 6\n'
+            'threads = 8\n'
             'jinja = true\n'
             'spec-type = draft-mtp\n'
             'spec-draft-n-max = 2\n'
@@ -498,10 +496,6 @@ esac
             f'Environment="LLAMA_PRESET={preset_path}"\n'
             f'Environment="LLAMA_IDLE_SECONDS={llama_idle}"\n'
             f'ExecStart={router_path}\n'
-            'Nice=15\n'
-            'IOSchedulingClass=best-effort\n'
-            'IOSchedulingPriority=7\n'
-            'CPUWeight=20\n'
             'Restart=on-failure\n'
             'RestartSec=5\n\n'
             '[Install]\n'
@@ -634,7 +628,7 @@ def main():
     parser.add_argument('--llama-server-gemma-name', default='')
     parser.add_argument('--llama-server-gemma-ollama-model', default='')
     parser.add_argument('--llama-server-gemma-path', default='')
-    parser.add_argument('--llama-server-gemma-fit-target', type=int, default=512)
+    parser.add_argument('--llama-server-gemma-fit-target', type=int, default=256)
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()

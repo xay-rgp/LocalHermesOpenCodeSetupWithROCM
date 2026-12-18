@@ -40,9 +40,9 @@ LLAMA_SERVER_DEFAULT=1
 ```
 
 `configure.py` deploys the complete router stack:
-- `~/.config/llama-server/qwen4-preset.ini` — presets for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`) and `gemma-4-26b-a4b-abliterated` (reuses Ollama's 15 GB GGUF blob directly at ~80 tok/s with `fit-target = 512`), both using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `ubatch-size = 256`, `threads = 6`, `parallel = 1`, `jinja = true`.
+- `~/.config/llama-server/qwen4-preset.ini` — presets for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s) and `gemma-4-26b-a4b-abliterated` (reuses Ollama's 15 GB GGUF blob directly at ~83–85 tok/s with `fit-target = 256`), both using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `threads = 8`, `parallel = 1`, `jinja = true`.
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads Qwen4/Gemma 4 when switching models and after `LLAMA_IDLE_SECONDS` = 300s idle).
-- `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID` with desktop-friendly scheduling (`Nice=15`, `IOSchedulingClass=best-effort`, `IOSchedulingPriority=7`, `CPUWeight=20`).
+- `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
 
 ### Fresh-machine prerequisites for `llama-server`
@@ -105,7 +105,7 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 
 - **System packages:** `ollama`, `ollama-rocm`, `opencode`, `git`, `curl`, `tar`, `python`, `python-yaml`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`.
 - **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=65536`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
-- **AMD discrete GPU power profile & swappiness:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM, installs/enables `/etc/systemd/system/amd-gpu-power-profile.service` across reboots, and persists `vm.swappiness=20` in `/etc/sysctl.d/99-local-ai-swappiness.conf` so desktop apps stay out of zram.
+- **AMD discrete GPU power profile:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM during `install` and `--tune-only`, and installs/enables `/etc/systemd/system/amd-gpu-power-profile.service` so `COMPUTE` persists across reboots.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
   - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers.
