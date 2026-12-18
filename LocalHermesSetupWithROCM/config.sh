@@ -1,13 +1,11 @@
 # Edit this file, then run: bash setup.sh
 # Bash syntax: one quoted Ollama model name per line. These names are also
 # used in the Ollama launcher. Old model downloads are NOT deleted.
-MODELS=(
-  "prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
-)
+MODELS=()
 # Local GGUF models imported into Ollama via `ollama create` (not `ollama pull`).
 # Format: "ollama_model_name|/path/to/model.gguf|renderer" (renderer optional, e.g. gemma4).
 LOCAL_GGUF_MODELS=()
-DEFAULT_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
+DEFAULT_MODEL=""
 
 # Tuned Ollama alias built locally from DEFAULT_MODEL (zero extra disk space).
 # Set TUNED_MODEL_NAME="" to disable creating an alias and use DEFAULT_MODEL directly.
@@ -16,7 +14,7 @@ TUNED_MODEL_NUM_GPU=999
 TUNED_MODEL_NUM_BATCH=512
 
 # Sampling / anti-repetition parameters baked into the active Ollama model
-# (prevents Gemma 4 repetition loops; set any value to "" to omit it).
+# (applied when DEFAULT_MODEL is set; set any value to "" to omit it).
 MODEL_TEMPERATURE="1.0"
 MODEL_TOP_K="64"
 MODEL_TOP_P="0.95"
@@ -65,12 +63,6 @@ LLAMA_SERVER_IDLE_SECONDS=300
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
-# Optional secondary Gemma 4 model served through the same llama-server router (reuses Ollama's GGUF blob, zero extra disk).
-LLAMA_SERVER_GEMMA_MODEL="gemma-4-26b-a4b-abliterated"
-LLAMA_SERVER_GEMMA_NAME="Gemma 4 26B-A4B Abliterated (Q4_K_S, Vulkan)"
-LLAMA_SERVER_GEMMA_OLLAMA_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
-LLAMA_SERVER_GEMMA_PATH=""
-LLAMA_SERVER_GEMMA_FIT_TARGET_MIB=256
 # Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
 LLAMA_SERVER_DEFAULT=1
 

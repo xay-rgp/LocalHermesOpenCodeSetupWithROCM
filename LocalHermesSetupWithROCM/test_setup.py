@@ -122,22 +122,13 @@ exit 1
         self.assertIn('pacman -Syu --needed', calls)
         self.assertIn('opencode', calls)
         self.assertIn('installer --channel stable --non-interactive', calls)
-        self.assertEqual(calls.count('ollama pull '), 1)
-        self.assertIn(
-            'ollama pull prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S',
-            calls,
-        )
-        self.assertIn(
-            'ollama create prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S -f ',
-            calls,
-        )
+        self.assertEqual(calls.count('ollama pull '), 0)
         self.assertIn('Environment="OLLAMA_KV_CACHE_TYPE=q4_0"', calls)
         self.assertIn('Environment="OLLAMA_CONTEXT_LENGTH=65536"', calls)
         self.assertIn('Environment="OLLAMA_KEEP_ALIVE=30m"', calls)
         self.assertIn('hermes --version', calls)
         self.assertIn('opencode --version', calls)
         self.assertIn('npx --yes skills add obra/superpowers -g -y -a opencode', calls)
-        self.assertIn('verify', calls)
         self.assertIn('Environment="ROCR_VISIBLE_DEVICES=GPU-4f3288ca66e47853"', calls)
         self.assertTrue((self.home / '.config/opencode/opencode.json').is_file())
         self.assertTrue((self.home / '.config/opencode/cli.json').is_file())
@@ -147,6 +138,8 @@ exit 1
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell tuning simulation requires non-root Arch host')
     def test_tune_only_and_verification_failure(self):
+        with (self.repo / 'config.sh').open('a') as f:
+            f.write('\nMODELS=("qwen3-coder:30b")\nDEFAULT_MODEL="qwen3-coder:30b"\n')
         self.env['VERIFY_FAIL'] = '1'
         result = self.run_setup('--tune-only')
         self.assertNotEqual(result.returncode, 0)
@@ -161,6 +154,8 @@ exit 1
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell install simulation requires non-root Arch host')
     def test_failed_install_verification_preserves_existing_agent_config(self):
+        with (self.repo / 'config.sh').open('a') as f:
+            f.write('\nMODELS=("qwen3-coder:30b")\nDEFAULT_MODEL="qwen3-coder:30b"\n')
         path = self.home / '.hermes/config.yaml'
         path.parent.mkdir()
         original = 'model: previous:model\n'
@@ -187,6 +182,8 @@ exit 1
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell install simulation requires non-root Arch host')
     def test_service_and_model_download_failures_stop_install(self):
+        with (self.repo / 'config.sh').open('a') as f:
+            f.write('\nMODELS=("qwen3-coder:30b")\nDEFAULT_MODEL="qwen3-coder:30b"\n')
         for command, body in (
             ('sudo', 'if [[ "$*" == "systemctl restart ollama.service" ]]; then exit 1; fi\n'
                      'if [[ "$1" == test ]]; then exit 1; fi\n'),
@@ -231,7 +228,7 @@ exit 1
         for args in [('--unknown',), ('--dry-run', 'extra')]:
             self.assertNotEqual(self.run_setup(*args).returncode, 0)
         with (self.repo / 'config.sh').open('a') as f:
-            f.write('\nMODELS+=("${MODELS[0]}")\n')
+            f.write('\nMODELS=("qwen3-coder:30b" "qwen3-coder:30b")\nDEFAULT_MODEL="qwen3-coder:30b"\n')
         result = self.run_setup('--dry-run')
         self.assertIn('Duplicate model', result.stderr)
         self.assertNotEqual(result.returncode, 0)
@@ -263,21 +260,23 @@ exit 1
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell tuning simulation requires non-root Arch host')
     def test_sampling_parameters_are_baked_into_default_model(self):
+        with (self.repo / 'config.sh').open('a') as f:
+            f.write('\nMODELS=("qwen3-coder:30b")\nDEFAULT_MODEL="qwen3-coder:30b"\n')
         self.stub('ollama', '''echo "ollama $*" >> "$AUDIT_LOG"
 if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
 ''')
         result = self.run_setup('--tune-only')
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        self.assertIn('ollama cp prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S-setup-backup', calls)
+        self.assertIn('ollama cp qwen3-coder:30b qwen3-coder:30b-setup-backup', calls)
         self.assertIn('PARAMETER temperature 1.0', calls)
         self.assertIn('PARAMETER top_k 64', calls)
         self.assertIn('PARAMETER top_p 0.95', calls)
         self.assertIn('PARAMETER repeat_penalty 1.12', calls)
         self.assertIn('PARAMETER repeat_last_n 256', calls)
         self.assertIn('PARAMETER num_ctx 65536', calls)
-        self.assertIn('ollama rm prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S-setup-backup', calls)
-        self.assertIn('ollama stop prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S', calls)
+        self.assertIn('ollama rm qwen3-coder:30b-setup-backup', calls)
+        self.assertIn('ollama stop qwen3-coder:30b', calls)
 
     def test_invalid_sampling_parameters_are_rejected(self):
         config = self.repo / 'config.sh'
@@ -302,9 +301,10 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
         config = self.repo / 'config.sh'
         config.write_text(
             config.read_text()
-            + '\nLOCAL_GGUF_MODELS=("gemma-4-48b-q4ks|$HOME/AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf|gemma4")\n'
+            + '\nLOCAL_GGUF_MODELS=("custom-local-q4|$HOME/AI/models/custom/custom-local.Q4_K_M.gguf|gemma4")\n'
+            + 'DEFAULT_MODEL="custom-local-q4"\n'
         )
-        gguf = self.home / 'AI/models/gemma-48b/Huihui4-48B-A4B-abliterated.Q4_K_S.gguf'
+        gguf = self.home / 'AI/models/custom/custom-local.Q4_K_M.gguf'
         gguf.parent.mkdir(parents=True)
         gguf.write_text('dummy-gguf')
         self.stub('ollama', '''echo "ollama $*" >> "$AUDIT_LOG"
@@ -313,15 +313,15 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
         result = self.run_setup()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        self.assertNotIn('ollama pull gemma-4-48b-q4ks', calls)
-        self.assertIn('ollama create gemma-4-48b-q4ks -f ', calls)
+        self.assertNotIn('ollama pull custom-local-q4', calls)
+        self.assertIn('ollama create custom-local-q4 -f ', calls)
         self.assertIn(f'FROM {gguf}', calls)
         self.assertIn('RENDERER gemma4', calls)
         self.assertIn('PARSER gemma4', calls)
         hermes_cfg = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())
-        self.assertIn('gemma-4-48b-q4ks', hermes_cfg['custom_providers'][0]['models'])
+        self.assertIn('custom-local-q4', hermes_cfg['custom_providers'][0]['models'])
         oc_cfg = (self.home / '.config/opencode/opencode.json').read_text()
-        self.assertIn('"gemma-4-48b-q4ks"', oc_cfg)
+        self.assertIn('"custom-local-q4"', oc_cfg)
 
     def test_openuncensored_api_key_prompt(self):
         env = self.env.copy()

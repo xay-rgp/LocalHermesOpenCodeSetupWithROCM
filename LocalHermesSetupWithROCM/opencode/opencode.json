@@ -30,32 +30,11 @@
             "context": 65536,
             "output": 16384
           }
-        },
-        "gemma-4-26b-a4b-abliterated": {
-          "name": "Gemma 4 26B-A4B Abliterated (Q4_K_S, Vulkan)",
-          "tool_call": true,
-          "attachment": false,
-          "modalities": {
-            "input": ["text"],
-            "output": ["text"]
-          },
-          "limit": {
-            "context": 65536,
-            "output": 16384
-          }
         }
       }
     },
     "ollama": {
-      "models": {
-        "prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S": {
-          "tool_call": true,
-          "limit": {
-            "context": 65536,
-            "output": 16384
-          }
-        }
-      }
+      "models": {}
     },
     "openuncensored": {
       "npm": "@ai-sdk/openai-compatible",

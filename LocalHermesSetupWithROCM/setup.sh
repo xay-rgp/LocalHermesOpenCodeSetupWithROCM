@@ -22,10 +22,11 @@ case "${1:-}" in
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 [[ $# -le 1 ]] || { echo 'Only one option is supported.' >&2; exit 2; }
-[[ ${#MODELS[@]} -gt 0 ]] || { echo 'MODELS must not be empty.' >&2; exit 2; }
+LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
+LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 found=false
 declare -A seen_models=()
-for model in "${MODELS[@]}"; do
+for model in "${MODELS[@]+"${MODELS[@]}"}"; do
   [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { echo "Invalid model name: $model" >&2; exit 2; }
   [[ "$model" != *:cloud ]] || { echo 'This installer is for local models, not :cloud models.' >&2; exit 2; }
   [[ -z "${seen_models[$model]+present}" ]] || { echo "Duplicate model: $model" >&2; exit 2; }
@@ -43,7 +44,12 @@ for entry in "${LOCAL_GGUF_MODELS[@]+"${LOCAL_GGUF_MODELS[@]}"}"; do
   LOCAL_GGUF_NAMES+=("$gguf_name")
   if [[ "$gguf_name" == "$DEFAULT_MODEL" ]]; then found=true; fi
 done
-[[ "$found" == true ]] || { echo 'DEFAULT_MODEL must be in MODELS or LOCAL_GGUF_MODELS.' >&2; exit 2; }
+if [[ ${#MODELS[@]} -eq 0 && ${#LOCAL_GGUF_NAMES[@]} -eq 0 ]]; then
+  [[ -n "$LLAMA_SERVER_MODEL" && "$LLAMA_SERVER_DEFAULT" == 1 ]] || { echo 'MODELS must not be empty when LLAMA_SERVER_MODEL is not the default.' >&2; exit 2; }
+  [[ -z "$DEFAULT_MODEL" ]] || { echo 'DEFAULT_MODEL must be empty when MODELS and LOCAL_GGUF_MODELS are empty.' >&2; exit 2; }
+else
+  [[ "$found" == true ]] || { echo 'DEFAULT_MODEL must be in MODELS or LOCAL_GGUF_MODELS.' >&2; exit 2; }
+fi
 [[ "$CONTEXT_LENGTH" =~ ^[1-9][0-9]*$ ]] || {
   echo 'Context length must be a positive integer.' >&2; exit 2;
 }
@@ -92,7 +98,6 @@ fi
 if [[ -n "$GPU_POWER_PROFILE" ]]; then
   [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
 fi
-LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_MODEL_NAME="${LLAMA_SERVER_MODEL_NAME:-}"
 LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
 LLAMA_SERVER_PORT="${LLAMA_SERVER_PORT:-8080}"
@@ -101,21 +106,15 @@ LLAMA_SERVER_IDLE_SECONDS="${LLAMA_SERVER_IDLE_SECONDS:-300}"
 LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-1024}"
 LLAMA_SERVER_KV_CACHE_TYPE="${LLAMA_SERVER_KV_CACHE_TYPE:-q4_0}"
 LLAMA_SERVER_DEVICE="${LLAMA_SERVER_DEVICE:-}"
-LLAMA_SERVER_GEMMA_MODEL="${LLAMA_SERVER_GEMMA_MODEL:-}"
-LLAMA_SERVER_GEMMA_NAME="${LLAMA_SERVER_GEMMA_NAME:-}"
-LLAMA_SERVER_GEMMA_OLLAMA_MODEL="${LLAMA_SERVER_GEMMA_OLLAMA_MODEL:-}"
-LLAMA_SERVER_GEMMA_PATH="${LLAMA_SERVER_GEMMA_PATH:-}"
-LLAMA_SERVER_GEMMA_FIT_TARGET_MIB="${LLAMA_SERVER_GEMMA_FIT_TARGET_MIB:-256}"
-LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
   HAS_MODEL_SAMPLING_PARAMS=true
 fi
 ACTIVE_MODEL="${TUNED_MODEL_NAME:-$DEFAULT_MODEL}"
-AGENT_MODELS=("${MODELS[@]}" "${LOCAL_GGUF_NAMES[@]+"${LOCAL_GGUF_NAMES[@]}"}")
+AGENT_MODELS=("${MODELS[@]+"${MODELS[@]}"}" "${LOCAL_GGUF_NAMES[@]+"${LOCAL_GGUF_NAMES[@]}"}")
 if [[ -n "$TUNED_MODEL_NAME" && -z "${seen_models[$TUNED_MODEL_NAME]+present}" ]]; then
-  AGENT_MODELS=("$TUNED_MODEL_NAME" "${AGENT_MODELS[@]}")
+  AGENT_MODELS=("$TUNED_MODEL_NAME" "${AGENT_MODELS[@]+"${AGENT_MODELS[@]}"}")
 fi
 
 if [[ "$MODE" == dry-run ]]; then
@@ -133,10 +132,12 @@ PLAN
   if [[ -n "$GPU_POWER_PROFILE" ]]; then
     echo "   Set AMD discrete GPU power profile to $GPU_POWER_PROFILE (COMPUTE)."
   fi
-  cat <<PLAN
-3. Pull these models (existing downloads are reused):
-PLAN
-  printf '   %s\n' "${MODELS[@]}"
+  if [[ ${#MODELS[@]} -gt 0 ]]; then
+    echo "3. Pull these models (existing downloads are reused):"
+    printf '   %s\n' "${MODELS[@]}"
+  else
+    echo "3. No Ollama pull models configured in MODELS."
+  fi
   if [[ ${#LOCAL_GGUF_MODELS[@]} -gt 0 ]]; then
     echo "   Import local GGUF models via ollama create (if present on disk):"
     for entry in "${LOCAL_GGUF_MODELS[@]}"; do
@@ -144,15 +145,17 @@ PLAN
       echo "   $gguf_name <- $gguf_path${gguf_renderer:+ (renderer=$gguf_renderer)}"
     done
   fi
-  if [[ -n "$TUNED_MODEL_NAME" ]]; then
-    echo "   Create tuned alias $TUNED_MODEL_NAME from $DEFAULT_MODEL (num_gpu=$TUNED_MODEL_NUM_GPU, num_ctx=$CONTEXT_LENGTH, num_batch=$TUNED_MODEL_NUM_BATCH)."
-  elif [[ "$HAS_MODEL_SAMPLING_PARAMS" == true ]]; then
-    echo "   Bake sampling parameters into $DEFAULT_MODEL (temperature=${MODEL_TEMPERATURE:-default}, top_k=${MODEL_TOP_K:-default}, top_p=${MODEL_TOP_P:-default}, repeat_penalty=${MODEL_REPEAT_PENALTY:-default}, repeat_last_n=${MODEL_REPEAT_LAST_N:-default}, num_ctx=$CONTEXT_LENGTH)."
+  if [[ -n "$DEFAULT_MODEL" ]]; then
+    if [[ -n "$TUNED_MODEL_NAME" ]]; then
+      echo "   Create tuned alias $TUNED_MODEL_NAME from $DEFAULT_MODEL (num_gpu=$TUNED_MODEL_NUM_GPU, num_ctx=$CONTEXT_LENGTH, num_batch=$TUNED_MODEL_NUM_BATCH)."
+    elif [[ "$HAS_MODEL_SAMPLING_PARAMS" == true ]]; then
+      echo "   Bake sampling parameters into $DEFAULT_MODEL (temperature=${MODEL_TEMPERATURE:-default}, top_k=${MODEL_TOP_K:-default}, top_p=${MODEL_TOP_P:-default}, repeat_penalty=${MODEL_REPEAT_PENALTY:-default}, repeat_last_n=${MODEL_REPEAT_LAST_N:-default}, num_ctx=$CONTEXT_LENGTH)."
+    fi
   fi
   cat <<PLAN
 4. Install Hermes CLI (channel=$HERMES_CHANNEL) as this user (OpenCode is installed via pacman).
-5. Generate a short response with the default model ($ACTIVE_MODEL) and verify ROCm GPU use.
-6. Configure Hermes and OpenCode for local Ollama; default=$ACTIVE_MODEL.
+5. Verify local inference${ACTIVE_MODEL:+ with $ACTIVE_MODEL on ROCm GPU}.
+6. Configure Hermes and OpenCode${ACTIVE_MODEL:+; Ollama default=$ACTIVE_MODEL}.
 PLAN
   if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
     echo "   Configure local llama-server model $LLAMA_SERVER_MODEL at http://127.0.0.1:$LLAMA_SERVER_PORT/v1 (default=$LLAMA_SERVER_DEFAULT)."
@@ -216,20 +219,13 @@ configure_agents() {
                  --llama-server-kv-cache "$LLAMA_SERVER_KV_CACHE_TYPE"
                  --llama-server-device "$LLAMA_SERVER_DEVICE"
                  --rocm-gpu-uuid "$ROCM_GPU_UUID")
-    if [[ -n "$LLAMA_SERVER_GEMMA_MODEL" ]]; then
-      extra_args+=(--llama-server-gemma-model "$LLAMA_SERVER_GEMMA_MODEL"
-                   --llama-server-gemma-name "$LLAMA_SERVER_GEMMA_NAME"
-                   --llama-server-gemma-ollama-model "$LLAMA_SERVER_GEMMA_OLLAMA_MODEL"
-                   --llama-server-gemma-path "$LLAMA_SERVER_GEMMA_PATH"
-                   --llama-server-gemma-fit-target "$LLAMA_SERVER_GEMMA_FIT_TARGET_MIB")
-    fi
     if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
       extra_args+=(--llama-server-default)
     fi
   fi
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" \
     --context "$CONTEXT_LENGTH" --hermes-home "${HERMES_HOME:-$HOME/.hermes}" \
-    --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]}" \
+    --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]+"${AGENT_MODELS[@]}"}" \
     "${extra_args[@]}" "$@"
 }
 
@@ -275,6 +271,7 @@ append_sampling_parameters() {
 }
 
 create_tuned_model() {
+  [[ -n "$DEFAULT_MODEL" ]] || return 0
   if [[ -n "$TUNED_MODEL_NAME" ]]; then
     echo "Creating tuned Ollama alias $TUNED_MODEL_NAME from $DEFAULT_MODEL..."
     cat > "$temp_dir/Modelfile.tuned" <<MODELFILE
@@ -374,9 +371,11 @@ apply_gpu_power_profile
 if [[ "$MODE" == tune-only ]]; then
   create_tuned_model
   # Verify the service before updating the agent settings.
-  /usr/bin/python "$SCRIPT_DIR/verify.py" --model "$ACTIVE_MODEL" --context "$CONTEXT_LENGTH" \
-    --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
-    --gpu-uuid "$ROCM_GPU_UUID"
+  if [[ -n "$ACTIVE_MODEL" ]]; then
+    /usr/bin/python "$SCRIPT_DIR/verify.py" --model "$ACTIVE_MODEL" --context "$CONTEXT_LENGTH" \
+      --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
+      --gpu-uuid "$ROCM_GPU_UUID"
+  fi
   configure_agents
   if [[ -n "$LLAMA_SERVER_MODEL" && -x "$HOME/.local/bin/llama-server" && -f "$LLAMA_SERVER_MODEL_PATH" ]]; then
     systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true
@@ -409,10 +408,12 @@ import_local_gguf_models() {
   done
 }
 
-echo 'Pulling the models listed in config.sh...'
-for model in "${MODELS[@]}"; do
-  ollama pull "$model"
-done
+if [[ ${#MODELS[@]} -gt 0 ]]; then
+  echo 'Pulling the models listed in config.sh...'
+  for model in "${MODELS[@]}"; do
+    ollama pull "$model"
+  done
+fi
 import_local_gguf_models
 create_tuned_model
 
@@ -424,9 +425,11 @@ echo 'Checking the installed programs, models and GPU inference...'
 hermes --version
 opencode --version
 ollama list
-/usr/bin/python "$SCRIPT_DIR/verify.py" --model "$ACTIVE_MODEL" --context "$CONTEXT_LENGTH" \
-    --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
-    --gpu-uuid "$ROCM_GPU_UUID"
+if [[ -n "$ACTIVE_MODEL" ]]; then
+  /usr/bin/python "$SCRIPT_DIR/verify.py" --model "$ACTIVE_MODEL" --context "$CONTEXT_LENGTH" \
+      --kv-cache "$KV_CACHE_TYPE" --flash-attention "$FLASH_ATTENTION" \
+      --gpu-uuid "$ROCM_GPU_UUID"
+fi
 install_opencode_skills() {
   (( ${#OPENCODE_SKILLS[@]} > 0 )) || return 0
   if ! command -v npx >/dev/null 2>&1; then
