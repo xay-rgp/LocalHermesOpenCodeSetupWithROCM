@@ -5,8 +5,7 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 ## Current default stack
 
 - **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=65536`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
-- **Local Ollama model (`http://127.0.0.1:11434/v1`):**
-  - `prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S` (pulled automatically and baked with `num_ctx=65536`, `temperature=1.0`, `top_k=64`, `top_p=0.95`, `repeat_penalty=1.12`, `repeat_last_n=256`).
+- **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=65536`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
 - **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), all 36 bundled `opencode/skills/`, and 25 upstream `OPENCODE_SKILLS` installed via `npx skills`.
@@ -40,8 +39,8 @@ LLAMA_SERVER_DEFAULT=1
 ```
 
 `configure.py` deploys the complete router stack:
-- `~/.config/llama-server/qwen4-preset.ini` — presets for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s) and `gemma-4-26b-a4b-abliterated` (reuses Ollama's 15 GB GGUF blob directly at ~83–85 tok/s with `fit-target = 256`), both using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `threads = 8`, `parallel = 1`, `jinja = true`.
-- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads Qwen4/Gemma 4 when switching models and after `LLAMA_IDLE_SECONDS` = 300s idle).
+- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
+- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 300s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
 
@@ -74,11 +73,9 @@ Set `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration
 Edit **config.sh**, the only file needed for ordinary changes:
 
 ```bash
-MODELS=(
-  "prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
-)
+MODELS=()
 LOCAL_GGUF_MODELS=()
-DEFAULT_MODEL="prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S"
+DEFAULT_MODEL=""
 CONTEXT_LENGTH=65536
 KV_CACHE_TYPE="q4_0"
 ```
@@ -146,7 +143,7 @@ bash setup.sh --dry-run
 Benchmark Ollama decoding speed on an idle machine:
 
 ```sh
-python benchmark.py --model prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S --context 65536 --output bench.json
+python benchmark.py --model MODEL_NAME --context 65536 --output bench.json
 ```
 
 Files:

@@ -157,23 +157,6 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 'output': default_output,
             },
         }
-        gemma_model = llama_server.get('gemma_model', '').strip()
-        gemma_path = llama_server.get('gemma_path', '').strip()
-        if gemma_model and gemma_path:
-            existing_gemma = llama_models.get(gemma_model, {})
-            if not isinstance(existing_gemma, dict):
-                existing_gemma = {}
-            llama_models[gemma_model] = {
-                **existing_gemma,
-                'name': llama_server.get('gemma_name') or existing_gemma.get('name') or f'{gemma_model} (local llama.cpp)',
-                'tool_call': True,
-                'attachment': False,
-                'modalities': {'input': ['text'], 'output': ['text']},
-                'limit': {
-                    'context': context,
-                    'output': default_output,
-                },
-            }
         llama_provider.update({
             'npm': '@ai-sdk/openai-compatible',
             'name': llama_provider.get('name', 'llama.cpp (local)'),
@@ -214,7 +197,15 @@ def opencode_files(home, ordered_models, context, llama_server=None):
 
 
 def configure(home, models, default, context=65536, hermes_home=None, check_only=False, llama_server=None, openuncensored_api_key=None):
-    if not models or len(set(models)) != len(models) or default not in models:
+    llama_is_default = bool(llama_server and llama_server.get('model') and llama_server.get('is_default'))
+    if len(set(models)) != len(models):
+        raise ValueError('Models must be unique and include the default')
+    if models:
+        if default and default not in models:
+            raise ValueError('Models must be unique and include the default')
+        if not default and not llama_is_default:
+            raise ValueError('Models must be unique and include the default')
+    elif default or not llama_is_default:
         raise ValueError('Models must be unique and include the default')
     if context <= 0:
         raise ValueError('Context length must be positive')
@@ -262,20 +253,21 @@ def configure(home, models, default, context=65536, hermes_home=None, check_only
         raise ValueError(f'{ollama_path}: integrations must be an object')
     if not isinstance(integrations.get('hermes', {}), dict):
         raise ValueError(f'{ollama_path}: integrations.hermes must be an object')
-    ordered = [default] + [name for name in models if name != default]
+    ordered = ([default] + [name for name in models if name != default]) if default else list(models)
     integrations.setdefault('hermes', {})['models'] = ordered
     providers = hermes.get('custom_providers', [])
     if not isinstance(providers, list) or any(not isinstance(p, dict) for p in providers):
         raise ValueError(f'{hermes_path}: custom_providers must be a list of mappings')
     providers = [dict(p) for p in providers]
-    local = next((p for p in providers if p.get('name') == 'Local Ollama'
-                  and p.get('base_url', '').rstrip('/') == ollama_base_url), None)
-    if local is None:
-        local = {'name': 'Local Ollama'}
-        providers.append(local)
-    local.update({'base_url': ollama_base_url, 'api_key': 'ollama',
-                  'api_mode': 'chat_completions', 'model': default,
-                  'models': {name: {'context_length': context} for name in ordered}})
+    if ordered:
+        local = next((p for p in providers if p.get('name') == 'Local Ollama'
+                      and p.get('base_url', '').rstrip('/') == ollama_base_url), None)
+        if local is None:
+            local = {'name': 'Local Ollama'}
+            providers.append(local)
+        local.update({'base_url': ollama_base_url, 'api_key': 'ollama',
+                      'api_mode': 'chat_completions', 'model': ordered[0],
+                      'models': {name: {'context_length': context} for name in ordered}})
     if llama_server and llama_server.get('model'):
         llama_url = llama_server['base_url'].rstrip('/')
         llama_p = next((p for p in providers if p.get('name') == 'Local llama.cpp'
@@ -347,30 +339,6 @@ esac
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
         device_line = f'device = {llama_device}\n' if llama_device else ''
-        gemma_model = llama_server.get('gemma_model', '').strip()
-        gemma_path = llama_server.get('gemma_path', '').strip()
-        gemma_fit_target = int(llama_server.get('gemma_fit_target_mib', 256))
-        gemma_section = ''
-        if gemma_model and gemma_path:
-            gemma_section = (
-                f'\n[{gemma_model}]\n'
-                f'model = {gemma_path}\n'
-                f'{device_line}'
-                'fit = on\n'
-                f'fit-target = {gemma_fit_target}\n'
-                'flash-attn = on\n'
-                f'cache-type-k = {llama_kv_cache}\n'
-                f'cache-type-v = {llama_kv_cache}\n'
-                f'ctx-size = {context}\n'
-                'parallel = 1\n'
-                'threads = 8\n'
-                'jinja = true\n'
-                'temp = 1.0\n'
-                'top-p = 0.95\n'
-                'top-k = 64\n'
-                'repeat-penalty = 1.12\n'
-                'repeat-last-n = 256\n'
-            )
         pending[preset_path] = (
             'version = 1\n\n'
             f'[{llama_model}]\n'
@@ -385,13 +353,14 @@ esac
             'parallel = 1\n'
             'threads = 8\n'
             'jinja = true\n'
+            'reasoning-budget = 1536\n'
+            'reasoning-preserve = false\n'
             'spec-type = draft-mtp\n'
             'spec-draft-n-max = 2\n'
             'temp = 1.0\n'
             'top-p = 0.95\n'
             'top-k = 20\n'
             'min-p = 0\n'
-            f'{gemma_section}'
         )
         pending[router_path] = (
             '#!/usr/bin/env python3\n'
@@ -583,33 +552,11 @@ def installed_models():
         return list(dict.fromkeys(names))
 
 
-def resolve_ollama_gguf_blob(model_name):
-    """Return a readable local GGUF blob path for an Ollama model via /api/show, or ''."""
-    if not model_name:
-        return ''
-    try:
-        req = urllib.request.Request(
-            'http://127.0.0.1:11434/api/show',
-            data=json.dumps({'name': model_name}).encode('utf-8'),
-            headers={'Content-Type': 'application/json'},
-        )
-        with urllib.request.urlopen(req, timeout=2) as response:
-            info = json.load(response)
-        for line in str(info.get('modelfile', '')).splitlines():
-            if line.startswith('FROM '):
-                candidate = line[5:].strip()
-                if candidate and os.access(candidate, os.R_OK):
-                    return candidate
-    except (OSError, ValueError, urllib.error.URLError):
-        pass
-    return ''
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--home', type=Path, required=True)
-    parser.add_argument('--models', nargs='+', required=True)
-    parser.add_argument('--default', required=True)
+    parser.add_argument('--models', nargs='*', default=[])
+    parser.add_argument('--default', default='')
     parser.add_argument('--context', type=int, default=65536)
     parser.add_argument('--hermes-home', type=Path)
     parser.add_argument('--discover-installed', action='store_true')
@@ -624,11 +571,6 @@ def main():
     parser.add_argument('--llama-server-fit-target', type=int, default=1024)
     parser.add_argument('--llama-server-kv-cache', default='q4_0')
     parser.add_argument('--llama-server-device', default='')
-    parser.add_argument('--llama-server-gemma-model', default='')
-    parser.add_argument('--llama-server-gemma-name', default='')
-    parser.add_argument('--llama-server-gemma-ollama-model', default='')
-    parser.add_argument('--llama-server-gemma-path', default='')
-    parser.add_argument('--llama-server-gemma-fit-target', type=int, default=256)
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
@@ -647,10 +589,6 @@ def main():
             'fit_target_mib': args.llama_server_fit_target,
             'kv_cache_type': args.llama_server_kv_cache,
             'device': args.llama_server_device,
-            'gemma_model': args.llama_server_gemma_model,
-            'gemma_name': args.llama_server_gemma_name,
-            'gemma_path': args.llama_server_gemma_path or resolve_ollama_gguf_blob(args.llama_server_gemma_ollama_model),
-            'gemma_fit_target_mib': args.llama_server_gemma_fit_target,
             'gpu_uuid': args.rocm_gpu_uuid,
             'is_default': args.llama_server_default,
         }

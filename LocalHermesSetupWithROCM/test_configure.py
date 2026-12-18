@@ -20,7 +20,7 @@ class ConfigurationTests(unittest.TestCase):
         self.models = [
             'qwen3-coder:30b',
             'huihui_ai/Qwen3.8-abliterated:27b',
-            'prutser/gemma-4-26B-A4B-it-ara-abliterated:Q4_K_S',
+            'qwen4:35b-a3b',
         ]
 
     def write(self, name, data):
@@ -307,34 +307,28 @@ class ConfigurationTests(unittest.TestCase):
             'fit_target_mib': 1024,
             'kv_cache_type': 'q4_0',
             'device': 'Vulkan0',
-            'gemma_model': 'gemma-4-26b-a4b-abliterated',
-            'gemma_name': 'Gemma 4 26B-A4B Abliterated (Q4_K_S, Vulkan)',
-            'gemma_path': '/var/lib/ollama/blobs/sha256-test',
-            'gemma_fit_target_mib': 256,
             'gpu_uuid': 'GPU-4f3288ca66e47853',
             'is_default': True,
         }
-        configure(self.home, self.models, self.models[0], context=65536, llama_server=llama_server)
+        configure(self.home, [], '', context=65536, llama_server=llama_server)
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['qwen4-35b-a3b-abliterated']['name'],
             'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
         )
-        self.assertEqual(
-            oc['provider']['llama-cpp']['models']['gemma-4-26b-a4b-abliterated']['name'],
-            'Gemma 4 26B-A4B Abliterated (Q4_K_S, Vulkan)',
-        )
+        self.assertNotIn('gemma-4-26b-a4b-abliterated', oc['provider']['llama-cpp']['models'])
         hermes = self.read('.hermes/config.yaml')
         self.assertEqual(hermes['model']['default'], 'qwen4-35b-a3b-abliterated')
         self.assertEqual(hermes['model']['base_url'], 'http://127.0.0.1:8080/v1')
         preset_text = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
         self.assertIn('[qwen4-35b-a3b-abliterated]', preset_text)
-        self.assertIn('[gemma-4-26b-a4b-abliterated]', preset_text)
+        self.assertNotIn('[gemma-4-26b-a4b-abliterated]', preset_text)
         self.assertIn('device = Vulkan0', preset_text)
         self.assertIn('fit-target = 1024', preset_text)
-        self.assertIn('fit-target = 256', preset_text)
         self.assertIn('threads = 8', preset_text)
+        self.assertIn('reasoning-budget = 1536', preset_text)
+        self.assertIn('reasoning-preserve = false', preset_text)
         self.assertIn('cache-type-k = q4_0', preset_text)
         self.assertIn('cache-type-v = q4_0', preset_text)
         service_text = (self.home / '.config/systemd/user/qwen4-llama.service').read_text()
