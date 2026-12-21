@@ -4,9 +4,9 @@
   "small_model": "opencode/deepseek-v4.1-flash-free",
   "compaction": {
     "auto": true,
-    "buffer": 16384,
+    "buffer": 12288,
     "keep": {
-      "tokens": 8000
+      "tokens": 6000
     }
   },
   "provider": {
@@ -27,7 +27,7 @@
             "output": ["text"]
           },
           "limit": {
-            "context": 65536,
+            "context": 40960,
             "output": 16384
           }
         }
@@ -230,6 +230,20 @@
         "ling-3.1-flash-uncensored": {
           "name": "ling-3.1-flash-uncensored"
         }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest",
+          "--browser",
+          "chromium"
+        ]
       }
     }
   }

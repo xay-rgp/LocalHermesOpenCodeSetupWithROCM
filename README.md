@@ -4,11 +4,11 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=65536`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
+- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=40960`, `ubatch-size=1024`, `cache-ram=16384`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
-- **Ollama ROCm tuning:** `CONTEXT_LENGTH=65536`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
+- **Ollama ROCm tuning:** `CONTEXT_LENGTH=40960`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), all 36 bundled `opencode/skills/`, and 25 upstream `OPENCODE_SKILLS` installed via `npx skills`.
+- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (`buffer=12288`, `keep.tokens=6000`), context limit `40960`, `mcp` limited to the `playwright` server (`freefall` disabled), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
 
 ## Run from Bash or Fish
 
@@ -39,7 +39,7 @@ LLAMA_SERVER_DEFAULT=1
 ```
 
 `configure.py` deploys the complete router stack:
-- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 65536`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
+- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 40960`, `ubatch-size = 1024`, `cache-ram = 16384`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 300s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
@@ -76,13 +76,13 @@ Edit **config.sh**, the only file needed for ordinary changes:
 MODELS=()
 LOCAL_GGUF_MODELS=()
 DEFAULT_MODEL=""
-CONTEXT_LENGTH=65536
+CONTEXT_LENGTH=40960
 KV_CACHE_TYPE="q4_0"
 ```
 
 Add/remove model lines, change the default, and rerun `bash setup.sh`. It pulls the selected models, imports any present `LOCAL_GGUF_MODELS`, bakes the anti-repetition sampling parameters into `DEFAULT_MODEL`, and updates Hermes and OpenCode. It **never deletes old model downloads**; remove unwanted ones yourself with `ollama rm NAME`.
 
-The current configuration uses a 65,536-token context (Hermes's 64K minimum) with Flash Attention and `q4_0` KV cache in Ollama (~1/4 of `f16` KV memory) to fit comfortably on a 16 GB GPU. Set `KV_CACHE_TYPE="q8_0"` or `"f16"` if quality regresses; quantized cache requires `FLASH_ATTENTION=1`. See the [Ollama FAQ](https://docs.ollama.com/faq). `KEEP_ALIVE` must be a positive duration such as `30m`.
+The current configuration uses a 40,960-token (40K) context shared across llama-server, Ollama, Hermes, and OpenCode with Flash Attention and `q4_0` KV cache in Ollama (~1/4 of `f16` KV memory), keeping prompt prefill fast and leaving VRAM headroom on a 16 GB GPU. Set `KV_CACHE_TYPE="q8_0"` or `"f16"` if quality regresses; quantized cache requires `FLASH_ATTENTION=1`. See the [Ollama FAQ](https://docs.ollama.com/faq). `KEEP_ALIVE` must be a positive duration such as `30m`.
 
 Apply tuning to an existing installation without upgrades, model downloads, or agent reinstalls:
 
@@ -101,15 +101,15 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 ## What changes
 
 - **System packages:** `ollama`, `ollama-rocm`, `opencode`, `git`, `curl`, `tar`, `python`, `python-yaml`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`.
-- **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=65536`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
+- **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=40960`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
 - **AMD discrete GPU power profile:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM during `install` and `--tune-only`, and installs/enables `/etc/systemd/system/amd-gpu-power-profile.service` so `COMPUTE` persists across reboots.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
-  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers.
+  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (`buffer=12288`, `keep.tokens=6000`), context limit `40960`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and only the `playwright` MCP server (`freefall` disabled).
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
-  - `skills/`: deploys all 36 bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change.
-  - Upstream skills (`~/.agents/skills/`): installs the 25 skills listed in `OPENCODE_SKILLS` via `npx skills add` (`obra/superpowers`, `mattpocock/skills`, `vercel-labs/*`, `anthropics/skills`, `hardikpandya/stop-slop`, `tt-a1i/archify`, `adobe/skills`, `gonzalezpazmonica/savia`), skipping any already installed.
+  - `skills/`: deploys the 7 core bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change (`rust-development`, `python-development`, `bash-coding`, `game-development`, `debugging-mastery`, `software-architecture`, `performance-profiling`). Unused skills can be parked in `~/.config/opencode/skills-disabled/` to keep the prompt small.
+  - Upstream skills (`~/.agents/skills/`): installs the 8 core skills listed in `OPENCODE_SKILLS` via `npx skills add` (`obra/superpowers`: `brainstorming`, `writing-plans`, `executing-plans`, `verification-before-completion`; `mattpocock/skills`: `grill-me`; `vercel-labs/skills`: `find-skills`; `vercel-labs/agent-browser`: `agent-browser`; `anthropics/skills`: `frontend-design`), skipping any already installed. Unused upstream skills can be parked in `~/.agents/skills-disabled/`.
   - `service.json`, `AGENTS.md`, and `memories/` are never overwritten.
 - **Local `llama-server` router:** `~/.config/llama-server/qwen4-preset.ini`, `~/.local/bin/qwen4-llama-router`, `~/.config/systemd/user/qwen4-llama.service`, and `~/.config/fish/functions/qwen4.fish`.
 - **`~/.ollama/config.json`:** Hermes launch model selections.
@@ -143,7 +143,7 @@ bash setup.sh --dry-run
 Benchmark Ollama decoding speed on an idle machine:
 
 ```sh
-python benchmark.py --model MODEL_NAME --context 65536 --output bench.json
+python benchmark.py --model MODEL_NAME --context 40960 --output bench.json
 ```
 
 Files:

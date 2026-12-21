@@ -77,13 +77,13 @@ exit 1
         self.env['PERFORMANCE_PROFILE'] = 'speed'
         result = self.run_setup('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('context=65536', result.stdout)
+        self.assertIn('context=40960', result.stdout)
         self.assertIn('keep-alive=30m', result.stdout)
         self.assertFalse(list(self.home.iterdir()))
         result = self.run_setup('--configure-only')
         self.assertEqual(result.returncode, 0, result.stderr)
         config = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())
-        self.assertEqual(config['model']['context_length'], 65536)
+        self.assertEqual(config['model']['context_length'], 40960)
         self.assertIn(config['model']['base_url'], ('http://127.0.0.1:11434/v1', 'http://127.0.0.1:8080/v1'))
 
     def test_unknown_performance_profile_fails_without_changes(self):
@@ -124,15 +124,20 @@ exit 1
         self.assertIn('installer --channel stable --non-interactive', calls)
         self.assertEqual(calls.count('ollama pull '), 0)
         self.assertIn('Environment="OLLAMA_KV_CACHE_TYPE=q4_0"', calls)
-        self.assertIn('Environment="OLLAMA_CONTEXT_LENGTH=65536"', calls)
+        self.assertIn('Environment="OLLAMA_CONTEXT_LENGTH=40960"', calls)
         self.assertIn('Environment="OLLAMA_KEEP_ALIVE=30m"', calls)
         self.assertIn('hermes --version', calls)
         self.assertIn('opencode --version', calls)
         self.assertIn('npx --yes skills add obra/superpowers -g -y -a opencode', calls)
+        self.assertIn('--skill brainstorming', calls)
+        self.assertIn('--skill frontend-design', calls)
+        self.assertNotIn('subagent-driven-development', calls)
+        self.assertNotIn('stop-slop', calls)
         self.assertIn('Environment="ROCR_VISIBLE_DEVICES=GPU-4f3288ca66e47853"', calls)
         self.assertTrue((self.home / '.config/opencode/opencode.json').is_file())
         self.assertTrue((self.home / '.config/opencode/cli.json').is_file())
         self.assertTrue((self.home / '.config/opencode/skills/python-development/SKILL.md').is_file())
+        self.assertFalse((self.home / '.config/opencode/skills/systematic-debugging').exists())
         self.assertNotIn('cline', calls)
 
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
@@ -274,7 +279,7 @@ if [[ "$1" == create && "$3" == -f ]]; then cat "$4" >> "$AUDIT_LOG"; fi
         self.assertIn('PARAMETER top_p 0.95', calls)
         self.assertIn('PARAMETER repeat_penalty 1.12', calls)
         self.assertIn('PARAMETER repeat_last_n 256', calls)
-        self.assertIn('PARAMETER num_ctx 65536', calls)
+        self.assertIn('PARAMETER num_ctx 40960', calls)
         self.assertIn('ollama rm qwen3-coder:30b-setup-backup', calls)
         self.assertIn('ollama stop qwen3-coder:30b', calls)
 

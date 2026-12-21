@@ -120,7 +120,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(hermes['model'], {
             'default': self.models[0], 'provider': 'custom', 'custom': True,
             'base_url': 'http://127.0.0.1:11434/v1', 'api_key': 'ollama',
-            'api_mode': 'chat_completions', 'context_length': 65536})
+            'api_mode': 'chat_completions', 'context_length': 40960})
         backups = list(path.parent.glob('config.yaml.backup-*'))
         self.assertEqual(yaml.safe_load(backups[0].read_text()), original)
         self.run_configuration(['example/new:latest'])
@@ -137,7 +137,7 @@ class ConfigurationTests(unittest.TestCase):
         result = self.read('.hermes/config.yaml')
         self.assertEqual(result['auxiliary'], original['auxiliary'])
         self.assertEqual(result['model']['provider'], 'custom')
-        self.assertEqual(result['model']['context_length'], 65536)
+        self.assertEqual(result['model']['context_length'], 40960)
         self.run_configuration()
         self.assertEqual(self.read('.hermes/config.yaml'), result)
 
@@ -279,11 +279,12 @@ class ConfigurationTests(unittest.TestCase):
         self.assertTrue(oc['custom_flag'])
         self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
         self.assertEqual(oc['small_model'], 'opencode/deepseek-v4.1-flash-free')
-        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 16384, 'keep': {'tokens': 8000}})
+        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 12288, 'keep': {'tokens': 6000}})
+        self.assertEqual(set(oc['mcp']['servers']), {'playwright'})
         self.assertIn('openuncensored', oc['provider'])
         for m in self.models:
             self.assertTrue(oc['provider']['ollama']['models'][m]['tool_call'])
-            self.assertEqual(oc['provider']['ollama']['models'][m]['limit'], {'context': 65536, 'output': 16384})
+            self.assertEqual(oc['provider']['ollama']['models'][m]['limit'], {'context': 40960, 'output': 16384})
         cli = json.loads((self.home / '.config/opencode/cli.json').read_text())
         self.assertEqual(cli['theme'], {'name': 'system'})
         self.assertTrue(cli['animations'])
@@ -331,6 +332,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('reasoning-preserve = false', preset_text)
         self.assertIn('cache-type-k = q4_0', preset_text)
         self.assertIn('cache-type-v = q4_0', preset_text)
+        self.assertIn('ubatch-size = 1024', preset_text)
+        self.assertIn('cache-ram = 16384', preset_text)
         service_text = (self.home / '.config/systemd/user/qwen4-llama.service').read_text()
         self.assertIn('SC117 Qwen4-35B-A3B Abliterated', service_text)
         self.assertIn('Unloading idle model', (self.home / '.local/bin/qwen4-llama-router').read_text())

@@ -93,7 +93,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     oc_path = opencode_dir / 'opencode.json'
     oc_template = read_json(template_dir / 'opencode.json')
     oc_cfg = read_json(oc_path)
-    for key in ('$schema', 'model', 'small_model', 'compaction'):
+    for key in ('$schema', 'model', 'small_model', 'compaction', 'mcp'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
     provider = oc_cfg.get('provider', {})
@@ -196,7 +196,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     return pending
 
 
-def configure(home, models, default, context=65536, hermes_home=None, check_only=False, llama_server=None, openuncensored_api_key=None):
+def configure(home, models, default, context=40960, hermes_home=None, check_only=False, llama_server=None, openuncensored_api_key=None):
     llama_is_default = bool(llama_server and llama_server.get('model') and llama_server.get('is_default'))
     if len(set(models)) != len(models):
         raise ValueError('Models must be unique and include the default')
@@ -350,6 +350,8 @@ esac
             f'cache-type-k = {llama_kv_cache}\n'
             f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
+            'ubatch-size = 1024\n'
+            'cache-ram = 16384\n'
             'parallel = 1\n'
             'threads = 8\n'
             'jinja = true\n'
@@ -557,7 +559,7 @@ def main():
     parser.add_argument('--home', type=Path, required=True)
     parser.add_argument('--models', nargs='*', default=[])
     parser.add_argument('--default', default='')
-    parser.add_argument('--context', type=int, default=65536)
+    parser.add_argument('--context', type=int, default=40960)
     parser.add_argument('--hermes-home', type=Path)
     parser.add_argument('--discover-installed', action='store_true')
     parser.add_argument('--check-only', action='store_true')

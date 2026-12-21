@@ -21,11 +21,9 @@ MODEL_TOP_P="0.95"
 MODEL_REPEAT_PENALTY="1.12"
 MODEL_REPEAT_LAST_N="256"
 
-# Shared Ollama service allocation and Hermes model.context_length.
-# Keep these equal so Hermes compacts before Ollama truncates user messages.
-# Hermes Agent requires at least 64,000 tokens; 65536 (64K) with q4_0 KV cache
-# satisfies the minimum while keeping KV cache memory compact on a 16 GB GPU.
-CONTEXT_LENGTH=65536
+# Shared context length across llama-server, Ollama, Hermes, and OpenCode.
+# 40960 (40K) with q4_0 KV cache keeps prefill fast and leaves VRAM headroom on 16 GB GPUs.
+CONTEXT_LENGTH=40960
 # Only expose this RX 9060 XT to Ollama. On another machine, replace the UUID
 # with its GPU's Uuid from: sudo -u ollama /opt/rocm/bin/rocminfo
 ROCM_GPU_UUID="GPU-4f3288ca66e47853"
@@ -41,7 +39,7 @@ PERFORMANCE_PROFILE="${PERFORMANCE_PROFILE:-custom}"
 case "$PERFORMANCE_PROFILE" in
   custom) ;;
   speed)
-    CONTEXT_LENGTH=65536
+    CONTEXT_LENGTH=40960
     FLASH_ATTENTION=1
     KV_CACHE_TYPE="q4_0"
     KEEP_ALIVE="30m"
@@ -67,16 +65,11 @@ LLAMA_SERVER_DEVICE="Vulkan0"
 LLAMA_SERVER_DEFAULT=1
 
 # Upstream OpenCode skills installed globally (~/.agents/skills) via `npx skills add`.
-# Format: "owner/repo|skill1,skill2,..." (the 36 bundled skills in opencode/skills/ are always deployed too).
+# Format: "owner/repo|skill1,skill2,..." (trimmed to core high-impact skills to minimize prompt bloat).
 OPENCODE_SKILLS=(
-  "obra/superpowers|brainstorming,writing-plans,executing-plans,verification-before-completion,subagent-driven-development,using-git-worktrees,finishing-a-development-branch,receiving-code-review,dispatching-parallel-agents"
-  "mattpocock/skills|grill-me,improve-codebase-architecture,to-spec"
+  "obra/superpowers|brainstorming,writing-plans,executing-plans,verification-before-completion"
+  "mattpocock/skills|grill-me"
   "vercel-labs/skills|find-skills"
-  "vercel-labs/agent-skills|vercel-react-best-practices,web-design-guidelines"
   "vercel-labs/agent-browser|agent-browser"
-  "anthropics/skills|frontend-design,webapp-testing,web-artifacts-builder,mcp-builder,skill-creator"
-  "hardikpandya/stop-slop|stop-slop"
-  "tt-a1i/archify|archify"
-  "adobe/skills|handover"
-  "gonzalezpazmonica/savia|codebase-map"
+  "anthropics/skills|frontend-design"
 )
