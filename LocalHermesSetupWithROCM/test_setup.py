@@ -111,7 +111,7 @@ exit 1
         self.assertIn('session_search', (self.home / '.hermes/SOUL.md').read_text())
         self.assertTrue((self.home / '.hermes/memories/USER.md').is_file())
         opencode = json.loads((self.home / '.config/opencode/opencode.json').read_text())
-        self.assertEqual(opencode['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(opencode['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(
             opencode['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
             'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',

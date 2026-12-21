@@ -63,8 +63,11 @@ LLAMA_SERVER_IDLE_SECONDS=900
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
-# Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
+# Set LLAMA_SERVER_DEFAULT=1 to make local llama-server the active default provider.
+# Hermes defaults to LLAMA_SERVER_MODEL; OpenCode defaults to
+# LLAMA_SERVER_OPENCODE_DEFAULT when set, otherwise LLAMA_SERVER_MODEL.
 LLAMA_SERVER_DEFAULT=1
+LLAMA_SERVER_OPENCODE_DEFAULT="muse-glimmer-1.5-30b-abliterated"
 
 # Secondary Muse Glimmer Abliterated model served by the same llama-server router
 # (selected in OpenCode as llama-cpp/muse-glimmer-1.5-30b-abliterated). Set the

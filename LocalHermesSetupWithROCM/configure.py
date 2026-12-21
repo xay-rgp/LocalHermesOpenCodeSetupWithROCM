@@ -188,7 +188,11 @@ def opencode_files(home, ordered_models, context, llama_server=None):
         })
         provider['llama-cpp'] = llama_provider
         if llama_server.get('is_default'):
-            oc_cfg['model'] = f'llama-cpp/{llama_model}'
+            opencode_default = llama_server.get('opencode_default') or llama_model
+            if opencode_default not in llama_models:
+                raise ValueError(
+                    f'OpenCode default llama-server model {opencode_default!r} is not configured')
+            oc_cfg['model'] = f'llama-cpp/{opencode_default}'
     oc_cfg['provider'] = provider
     pending[oc_path] = json.dumps(oc_cfg, indent=2) + '\n'
 
@@ -628,6 +632,7 @@ def main():
     parser.add_argument('--llama-server-muse-name', default='')
     parser.add_argument('--llama-server-muse-path', default='')
     parser.add_argument('--llama-server-muse-draft-path', default='')
+    parser.add_argument('--llama-server-opencode-default', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
@@ -648,6 +653,7 @@ def main():
             'device': args.llama_server_device,
             'gpu_uuid': args.rocm_gpu_uuid,
             'is_default': args.llama_server_default,
+            'opencode_default': args.llama_server_opencode_default,
         }
         if args.llama_server_muse_model:
             llama_server['extra_models'] = [{

@@ -277,7 +277,7 @@ class ConfigurationTests(unittest.TestCase):
         self.run_configuration()
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertTrue(oc['custom_flag'])
-        self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(oc['small_model'], 'opencode/deepseek-v4.1-flash-free')
         self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 6000}})
         self.assertEqual(set(oc['mcp']['servers']), set())
@@ -310,6 +310,7 @@ class ConfigurationTests(unittest.TestCase):
             'device': 'Vulkan0',
             'gpu_uuid': 'GPU-4f3288ca66e47853',
             'is_default': True,
+            'opencode_default': 'muse-glimmer-1.5-30b-abliterated',
             'extra_models': [{
                 'model': 'muse-glimmer-1.5-30b-abliterated',
                 'model_name': 'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
@@ -319,7 +320,7 @@ class ConfigurationTests(unittest.TestCase):
         }
         configure(self.home, [], '', context=65536, llama_server=llama_server)
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
-        self.assertEqual(oc['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['qwen4-35b-a3b-abliterated']['name'],
             'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
@@ -363,6 +364,26 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('Unloading idle model', (self.home / '.local/bin/qwen4-llama-router').read_text())
         self.assertIn('SC117 Qwen4-35B-A3B Abliterated', (self.home / '.config/systemd/user/qwen4-llama.service').read_text())
         self.assertIn('function qwen4', (self.home / '.config/fish/functions/qwen4.fish').read_text())
+
+    def test_unknown_opencode_llama_default_is_rejected(self):
+        llama_server = {
+            'model': 'qwen4-35b-a3b-abliterated',
+            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
+            'model_path': str(self.home / 'qwen4.gguf'),
+            'base_url': 'http://127.0.0.1:8080/v1',
+            'port': 8080,
+            'api_key': 'local-llama',
+            'idle_seconds': 900,
+            'fit_target_mib': 1024,
+            'kv_cache_type': 'q4_0',
+            'device': 'Vulkan0',
+            'gpu_uuid': '',
+            'is_default': True,
+            'opencode_default': 'missing-model',
+        }
+        with self.assertRaises(ValueError):
+            configure(self.home, [], '', context=32768, llama_server=llama_server)
+        self.assertFalse((self.home / '.hermes').exists())
 
     def test_openuncensored_api_key_saved_with_0600_mode(self):
         self.run_configuration()

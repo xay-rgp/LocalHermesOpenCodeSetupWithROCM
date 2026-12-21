@@ -110,6 +110,7 @@ LLAMA_SERVER_MUSE_MODEL="${LLAMA_SERVER_MUSE_MODEL:-}"
 LLAMA_SERVER_MUSE_NAME="${LLAMA_SERVER_MUSE_NAME:-}"
 LLAMA_SERVER_MUSE_PATH="${LLAMA_SERVER_MUSE_PATH:-}"
 LLAMA_SERVER_MUSE_DRAFT_PATH="${LLAMA_SERVER_MUSE_DRAFT_PATH:-}"
+LLAMA_SERVER_OPENCODE_DEFAULT="${LLAMA_SERVER_OPENCODE_DEFAULT:-}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
@@ -166,6 +167,9 @@ PLAN
   fi
   if [[ -n "$LLAMA_SERVER_MODEL" && -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
     echo "   Add secondary llama-server preset $LLAMA_SERVER_MUSE_MODEL (DFlash auto-loaded, selectable in OpenCode)."
+  fi
+  if [[ -n "$LLAMA_SERVER_MODEL" && -n "${LLAMA_SERVER_OPENCODE_DEFAULT:-}" ]]; then
+    echo "   Set OpenCode default model to llama-cpp/$LLAMA_SERVER_OPENCODE_DEFAULT."
   fi
   cat <<PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
@@ -228,6 +232,9 @@ configure_agents() {
                  --rocm-gpu-uuid "$ROCM_GPU_UUID")
     if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
       extra_args+=(--llama-server-default)
+    fi
+    if [[ -n "$LLAMA_SERVER_OPENCODE_DEFAULT" ]]; then
+      extra_args+=(--llama-server-opencode-default "$LLAMA_SERVER_OPENCODE_DEFAULT")
     fi
     if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
       extra_args+=(--llama-server-muse-model "$LLAMA_SERVER_MUSE_MODEL"
