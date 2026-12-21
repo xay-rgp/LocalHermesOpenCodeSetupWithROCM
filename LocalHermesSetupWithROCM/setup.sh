@@ -106,6 +106,10 @@ LLAMA_SERVER_IDLE_SECONDS="${LLAMA_SERVER_IDLE_SECONDS:-300}"
 LLAMA_SERVER_FIT_TARGET_MIB="${LLAMA_SERVER_FIT_TARGET_MIB:-1024}"
 LLAMA_SERVER_KV_CACHE_TYPE="${LLAMA_SERVER_KV_CACHE_TYPE:-q4_0}"
 LLAMA_SERVER_DEVICE="${LLAMA_SERVER_DEVICE:-}"
+LLAMA_SERVER_MUSE_MODEL="${LLAMA_SERVER_MUSE_MODEL:-}"
+LLAMA_SERVER_MUSE_NAME="${LLAMA_SERVER_MUSE_NAME:-}"
+LLAMA_SERVER_MUSE_PATH="${LLAMA_SERVER_MUSE_PATH:-}"
+LLAMA_SERVER_MUSE_DRAFT_PATH="${LLAMA_SERVER_MUSE_DRAFT_PATH:-}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
 if [[ -n "$MODEL_TEMPERATURE" || -n "$MODEL_TOP_K" || -n "$MODEL_TOP_P" || -n "$MODEL_REPEAT_PENALTY" || -n "$MODEL_REPEAT_LAST_N" ]]; then
@@ -159,6 +163,9 @@ PLAN
 PLAN
   if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
     echo "   Configure local llama-server model $LLAMA_SERVER_MODEL at http://127.0.0.1:$LLAMA_SERVER_PORT/v1 (default=$LLAMA_SERVER_DEFAULT)."
+  fi
+  if [[ -n "$LLAMA_SERVER_MODEL" && -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+    echo "   Add secondary llama-server preset $LLAMA_SERVER_MUSE_MODEL (DFlash auto-loaded, selectable in OpenCode)."
   fi
   cat <<PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
@@ -221,6 +228,12 @@ configure_agents() {
                  --rocm-gpu-uuid "$ROCM_GPU_UUID")
     if [[ "$LLAMA_SERVER_DEFAULT" == 1 ]]; then
       extra_args+=(--llama-server-default)
+    fi
+    if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+      extra_args+=(--llama-server-muse-model "$LLAMA_SERVER_MUSE_MODEL"
+                   --llama-server-muse-name "$LLAMA_SERVER_MUSE_NAME"
+                   --llama-server-muse-path "$LLAMA_SERVER_MUSE_PATH"
+                   --llama-server-muse-draft-path "$LLAMA_SERVER_MUSE_DRAFT_PATH")
     fi
   fi
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" \

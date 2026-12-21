@@ -157,6 +157,25 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 'output': default_output,
             },
         }
+        for extra in llama_server.get('extra_models', []):
+            if not isinstance(extra, dict) or not extra.get('model'):
+                continue
+            extra_model = extra['model']
+            existing_extra = llama_models.get(extra_model, {})
+            if not isinstance(existing_extra, dict):
+                existing_extra = {}
+            extra_name = extra.get('model_name') or existing_extra.get('name') or f'{extra_model} (local llama.cpp)'
+            llama_models[extra_model] = {
+                **existing_extra,
+                'name': extra_name,
+                'tool_call': True,
+                'attachment': False,
+                'modalities': {'input': ['text'], 'output': ['text']},
+                'limit': {
+                    'context': context,
+                    'output': default_output,
+                },
+            }
         llama_provider.update({
             'npm': '@ai-sdk/openai-compatible',
             'name': llama_provider.get('name', 'llama.cpp (local)'),
@@ -339,8 +358,7 @@ esac
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
         device_line = f'device = {llama_device}\n' if llama_device else ''
-        pending[preset_path] = (
-            'version = 1\n\n'
+        preset_blocks = [
             f'[{llama_model}]\n'
             f'model = {llama_server["model_path"]}\n'
             f'{device_line}'
@@ -363,7 +381,40 @@ esac
             'top-p = 0.95\n'
             'top-k = 20\n'
             'min-p = 0\n'
-        )
+        ]
+        for extra in llama_server.get('extra_models', []):
+            if not isinstance(extra, dict) or not extra.get('model') or not extra.get('model_path'):
+                continue
+            extra_model = extra['model']
+            draft_line = (f'model-draft = {extra["model_draft_path"]}\n'
+                          if extra.get('model_draft_path') else '')
+            preset_blocks.append(
+                f'[{extra_model}]\n'
+                f'model = {extra["model_path"]}\n'
+                f'{draft_line}'
+                'spec-type = draft-dflash\n'
+                'spec-draft-n-max = 8\n'
+                f'{device_line}'
+                'fit = on\n'
+                f'fit-target = {llama_fit_target}\n'
+                'flash-attn = on\n'
+                'cache-type-k = q8_0\n'
+                'cache-type-v = q8_0\n'
+                f'ctx-size = {context}\n'
+                'ubatch-size = 512\n'
+                'cache-ram = 8192\n'
+                'parallel = 1\n'
+                'threads = 8\n'
+                'jinja = true\n'
+                'reasoning-effort = high\n'
+                'reasoning-budget = 4096\n'
+                'reasoning-preserve = false\n'
+                'temp = 1.0\n'
+                'top-p = 0.95\n'
+                'top-k = 64\n'
+                'min-p = 0\n'
+            )
+        pending[preset_path] = 'version = 1\n\n' + '\n'.join(preset_blocks)
         pending[router_path] = (
             '#!/usr/bin/env python3\n'
             '"""Run llama-server in router mode and unload idle models automatically to free VRAM."""\n'
@@ -573,6 +624,10 @@ def main():
     parser.add_argument('--llama-server-fit-target', type=int, default=1024)
     parser.add_argument('--llama-server-kv-cache', default='q4_0')
     parser.add_argument('--llama-server-device', default='')
+    parser.add_argument('--llama-server-muse-model', default='')
+    parser.add_argument('--llama-server-muse-name', default='')
+    parser.add_argument('--llama-server-muse-path', default='')
+    parser.add_argument('--llama-server-muse-draft-path', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     args = parser.parse_args()
@@ -594,6 +649,13 @@ def main():
             'gpu_uuid': args.rocm_gpu_uuid,
             'is_default': args.llama_server_default,
         }
+        if args.llama_server_muse_model:
+            llama_server['extra_models'] = [{
+                'model': args.llama_server_muse_model,
+                'model_name': args.llama_server_muse_name,
+                'model_path': args.llama_server_muse_path,
+                'model_draft_path': args.llama_server_muse_draft_path,
+            }]
     openuncensored_key = os.environ.get('SETUP_OPENUNCENSORED_API_KEY', '').strip() or None
     configure(args.home, args.models, args.default, args.context, args.hermes_home, args.check_only,
               llama_server=llama_server, openuncensored_api_key=openuncensored_key)

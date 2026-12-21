@@ -1,4 +1,5 @@
 """Exercise shell modes with temporary homes and simulated system commands."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -109,6 +110,17 @@ exit 1
         self.assertEqual(model['context_length'], 65536)
         self.assertIn('session_search', (self.home / '.hermes/SOUL.md').read_text())
         self.assertTrue((self.home / '.hermes/memories/USER.md').is_file())
+        opencode = json.loads((self.home / '.config/opencode/opencode.json').read_text())
+        self.assertEqual(opencode['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(
+            opencode['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b']['name'],
+            'Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)',
+        )
+        preset = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
+        self.assertIn('[qwen4-35b-a3b-abliterated]', preset)
+        self.assertIn('[muse-glimmer-1.5-30b]', preset)
+        self.assertIn('spec-type = draft-dflash', preset)
+        self.assertIn('spec-draft-n-max = 8', preset)
         subprocess.run(['bash', '-n', str(self.home / '.config/local-model-setup/path.sh')], check=True)
         if shutil.which('fish'):
             subprocess.run(['fish', '-n', str(self.home / '.config/fish/conf.d/local-model-setup.fish')], check=True)

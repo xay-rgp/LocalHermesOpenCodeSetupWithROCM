@@ -66,6 +66,14 @@ LLAMA_SERVER_DEVICE="Vulkan0"
 # Set LLAMA_SERVER_DEFAULT=1 to make LLAMA_SERVER_MODEL the active default in Hermes and OpenCode.
 LLAMA_SERVER_DEFAULT=1
 
+# Secondary Muse Glimmer model served by the same llama-server router
+# (selected in OpenCode as llama-cpp/muse-glimmer-1.5-30b). Set the model
+# name to "" to disable this preset.
+LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b"
+LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)"
+LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-IQ2_XS.gguf"
+LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+
 # Upstream OpenCode skills installed globally (~/.agents/skills) via `npx skills add`.
 # Format: "owner/repo|skill1,skill2,..." (trimmed to core high-impact skills to minimize prompt bloat).
 OPENCODE_SKILLS=(
