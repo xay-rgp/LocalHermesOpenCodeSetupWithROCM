@@ -311,10 +311,10 @@ class ConfigurationTests(unittest.TestCase):
             'gpu_uuid': 'GPU-4f3288ca66e47853',
             'is_default': True,
             'extra_models': [{
-                'model': 'muse-glimmer-1.5-30b',
-                'model_name': 'Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)',
-                'model_path': str(self.home / 'models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-IQ2_XS.gguf'),
-                'model_draft_path': str(self.home / 'models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf'),
+                'model': 'muse-glimmer-1.5-30b-abliterated',
+                'model_name': 'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
+                'model_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf'),
+                'model_draft_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf'),
             }],
         }
         configure(self.home, [], '', context=65536, llama_server=llama_server)
@@ -325,11 +325,11 @@ class ConfigurationTests(unittest.TestCase):
             'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
         )
         self.assertEqual(
-            oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b']['name'],
-            'Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)',
+            oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
+            'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
         )
         self.assertEqual(
-            oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b']['limit'],
+            oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['limit'],
             {'context': 65536, 'output': 16384},
         )
         self.assertNotIn('gemma-4-26b-a4b-abliterated', oc['provider']['llama-cpp']['models'])
@@ -348,8 +348,8 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('cache-type-v = q4_0', preset_text)
         self.assertIn('ubatch-size = 1024', preset_text)
         self.assertIn('cache-ram = 8192', preset_text)
-        self.assertIn('[muse-glimmer-1.5-30b]', preset_text)
-        self.assertIn('model-draft = ' + str(self.home / 'models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf'), preset_text)
+        self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset_text)
+        self.assertIn('model-draft = ' + str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf'), preset_text)
         self.assertIn('spec-type = draft-dflash', preset_text)
         self.assertIn('spec-draft-n-max = 8', preset_text)
         self.assertIn('cache-type-k = q8_0', preset_text)

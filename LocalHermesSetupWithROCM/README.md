@@ -5,11 +5,11 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 ## Current default stack
 
 - **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ2_S + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, benchmarked ~101 tok/s gen / ~1,500 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=1024`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
-- **Secondary local model (OpenCode):** `muse-glimmer-1.5-30b` — **Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash drafter)** served by the same router as `llama-cpp/muse-glimmer-1.5-30b` (`ctx-size=32768`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=8`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
+- **Secondary local model (OpenCode):** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash drafter)** served by the same router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=32768`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=8`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and GPU power-profile changes disabled (`GPU_POWER_PROFILE=""`).
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `llama-cpp/muse-glimmer-1.5-30b` secondary local model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (`buffer=8192`, `keep.tokens=6000`), context limit `32768`, no MCP servers enabled (`mcp.servers = {}`; Playwright removed to cut prompt overhead), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
+- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `llama-cpp/muse-glimmer-1.5-30b-abliterated` secondary local model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (`buffer=8192`, `keep.tokens=6000`), context limit `32768`, no MCP servers enabled (`mcp.servers = {}`; Playwright removed to cut prompt overhead), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
 
 ## Run from Bash or Fish
 
@@ -22,7 +22,7 @@ Run as your regular user, **not** `sudo bash`. The script requests sudo for syst
 
 Open a fresh terminal afterward. Start Hermes in your project directory with `hermes` or OpenCode with `opencode`. Use `/model MODEL` inside Hermes to switch between `Local llama.cpp` and `Local Ollama` models, or `hermes config` to inspect settings. See the [official local Ollama guide](https://hermes-agent.nousresearch.com/docs/guides/local-ollama-setup).
 
-## Local `llama-server` (Qwen4 IQ2_S + IQ4_NL PLE, Muse Glimmer IQ2_XS + DFlash)
+## Local `llama-server` (Qwen4 IQ2_S + IQ4_NL PLE, Muse Glimmer Abliterated INT4-Q4_K + DFlash)
 
 `config.sh` enables the local `llama-server` router by default (`LLAMA_SERVER_DEFAULT=1`):
 
@@ -39,17 +39,17 @@ LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
 LLAMA_SERVER_DEFAULT=1
 
-# Secondary Muse Glimmer model served by the same router.
-LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b"
-LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)"
-LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-IQ2_XS.gguf"
-LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+# Secondary Muse Glimmer Abliterated model served by the same router.
+LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b-abliterated"
+LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)"
+LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf"
+LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 ```
 
 `configure.py` deploys the complete router stack:
 - `~/.config/llama-server/qwen4-preset.ini` — presets for:
   - `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, benchmarked ~101 tok/s gen), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 1024`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
-  - `muse-glimmer-1.5-30b` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 8`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`.
+  - `muse-glimmer-1.5-30b-abliterated` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 8`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`.
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 900s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
@@ -75,16 +75,16 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
    - `~/models/qwen4-sc117-iq2s/ngram/Qwen4-35B-A3B-engram-IQ4_NL.gguf` (Unsloth repo `engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file`, 11.52 GB; stamp `split.no=1, split.count=2` with Unsloth's `set_split.py`)
    - Symlink `~/models/qwen4-sc117-iq2s/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00002-of-00002.gguf -> ngram/Qwen4-35B-A3B-engram-IQ4_NL.gguf`
    - Optional fallback: the previous IQ3_XXS shard 1 + Q8_0 n-gram table remain under `~/models/qwen4-sc117/`; point `LLAMA_SERVER_MODEL_PATH` there and use a matching IQ3_XXS shard-2 symlink to switch back.
-3. **Place the Muse Glimmer model + DFlash drafter** in `~/models/muse-glimmer-1.5-30b/` (or set `LLAMA_SERVER_MUSE_MODEL=""` to disable the secondary preset):
-   - `~/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-IQ2_XS.gguf` (unsloth UD-IQ2_XS quant, 11.5 GB, ~90.4% average quality)
-   - `~/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf` (DFlash-2 drafter, 1.8 GB)
+3. **Place the Muse Glimmer Abliterated model + DFlash drafter** in `~/models/muse-glimmer-1.5-30b-abliterated/` (or set `LLAMA_SERVER_MUSE_MODEL=""` to disable the secondary preset):
+   - `~/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf` (`mrfakename/Muse-Glimmer-1.5-30B-abliterated-GGUF`, 15.69 GB)
+   - `~/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (paired DFlash-2 drafter, 1.88 GB)
 4. Run `bash setup.sh` (or `systemctl --user enable --now qwen4-llama.service` after placing the files).
 
 ### Measured tuning notes (Dec 2026, RX 9060 XT 16 GB)
 
 - **Lower quant + smaller PLE table:** IQ2_S shard 1 (13.39 GB) + IQ4_NL n-gram/PLE table (11.52 GB) fits fully in VRAM (no CPU tensor overrides, ~14.2 GB VRAM), reaching ~101 tok/s generation (3-run average; ~92–109 tok/s) and ~1,500 tok/s warm prompt prefill. The previous IQ3_XXS shard 1 (15.54 GB) + Q8_0 table (21.76 GB) ran ~68 tok/s generation / ~1,150–1,240 tok/s prefill at ~16.1 GB VRAM and triggered the CPU tensor-override warning. Tradeoff: IQ2_S has slightly higher quantization loss than IQ3_XXS, and the IQ4_NL table has higher relative RMSE than Q8_0 (per Unsloth model card); both older files remain under `~/models/qwen4-sc117/` as a fallback.
 - **MTP draft depth:** `spec-draft-n-max = 2` was fastest; values 3 and 4 were slower (draft overhead outweighed extra accepted tokens).
-- **Muse Glimmer 1.5 30B:** selected UD-IQ2_XS (11.5 GB, ~90.4% average quality) over UD-Q3_K_XL (14.1 GB) for better speed/quality, plus the DFlash-2 drafter (1.8 GB) for ~13.4 GB total. Raw IQ2_XS generation was ~23–24 tok/s; with DFlash sustained ~36–63 tok/s depending on draft acceptance (~20–80%, mean accepted length ~2.6–7.4). DFlash fitting logs a benign `dflash requires ctx_other to be set` warning during load.
+- **Muse Glimmer 1.5 30B Abliterated:** uses `mrfakename/Muse-Glimmer-1.5-30B-abliterated-GGUF` INT4-Q4_K (15.69 GB) with its paired DFlash-2 drafter (1.88 GB) for ~17.6 GB total (the smallest abliterated quant; the base UD-IQ2_XS was ~13.4 GB). DFlash fitting logs a benign `dflash requires ctx_other to be set` warning during load.
 - **Context/cache/idle:** `ctx-size = 32768`, `cache-ram = 8192`, and `LLAMA_SERVER_IDLE_SECONDS = 900` reduce VRAM/host RAM pressure and avoid most 4–8 s cold model reloads while preserving auto-unload after 15 minutes idle.
 - **OpenCode prompt overhead:** Playwright MCP is disabled (`mcp.servers = {}`), and compaction uses `buffer = 8192`, `keep.tokens = 6000` with context limit 32768.
 - **llama.cpp:** Vulkan build updated to `6a72ead` (Vulkan fused MoE / RDNA flash-attention and other improvements since the earlier build).
@@ -128,7 +128,7 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 - **AMD discrete GPU power profile:** disabled by default (`GPU_POWER_PROFILE=""` in `config.sh`); setup does not change `/sys/class/drm/card*/device/pp_power_profile_mode`. Set `GPU_POWER_PROFILE=5` explicitly to opt in to COMPUTE during `install` and `--tune-only`.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
-  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, secondary local model `llama-cpp/muse-glimmer-1.5-30b`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (`buffer=8192`, `keep.tokens=6000`), context limit `32768`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and MCP servers disabled (`mcp.servers = {}`; Playwright removed to reduce prompt/tool-schema overhead).
+  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, secondary local model `llama-cpp/muse-glimmer-1.5-30b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (`buffer=8192`, `keep.tokens=6000`), context limit `32768`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and MCP servers disabled (`mcp.servers = {}`; Playwright removed to reduce prompt/tool-schema overhead).
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
   - `skills/`: deploys the 7 core bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change (`rust-development`, `python-development`, `bash-coding`, `game-development`, `debugging-mastery`, `software-architecture`, `performance-profiling`). Unused skills can be parked in `~/.config/opencode/skills-disabled/` to keep the prompt small.

@@ -113,12 +113,12 @@ exit 1
         opencode = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertEqual(opencode['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
         self.assertEqual(
-            opencode['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b']['name'],
-            'Muse Glimmer 1.5 30B (UD-IQ2_XS + DFlash)',
+            opencode['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
+            'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
         )
         preset = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
         self.assertIn('[qwen4-35b-a3b-abliterated]', preset)
-        self.assertIn('[muse-glimmer-1.5-30b]', preset)
+        self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset)
         self.assertIn('spec-type = draft-dflash', preset)
         self.assertIn('spec-draft-n-max = 8', preset)
         subprocess.run(['bash', '-n', str(self.home / '.config/local-model-setup/path.sh')], check=True)
