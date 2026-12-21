@@ -1,12 +1,18 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
-  "small_model": "opencode/deepseek-v4.1-flash-free",
+  "small_model": "llama-cpp/qwen4-35b-a3b-abliterated",
   "compaction": {
     "auto": true,
     "buffer": 8192,
     "keep": {
-      "tokens": 6000
+      "tokens": 10000
+    },
+    "background": false
+  },
+  "agents": {
+    "compaction": {
+      "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated"
     }
   },
   "provider": {
@@ -23,8 +29,12 @@
           "tool_call": true,
           "attachment": false,
           "modalities": {
-            "input": ["text"],
-            "output": ["text"]
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           },
           "limit": {
             "context": 32768,
@@ -36,11 +46,15 @@
           "tool_call": true,
           "attachment": false,
           "modalities": {
-            "input": ["text"],
-            "output": ["text"]
+            "input": [
+              "text"
+            ],
+            "output": [
+              "text"
+            ]
           },
           "limit": {
-            "context": 32768,
+            "context": 65536,
             "output": 16384
           }
         }

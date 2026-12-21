@@ -71,6 +71,7 @@ exit 1
     def test_dry_run_is_read_only(self):
         result = self.run_setup('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('power profile', result.stdout.lower())
         self.assertFalse(list(self.home.iterdir()))
         self.assertEqual(self.calls(), '')
 
@@ -95,10 +96,20 @@ exit 1
         self.assertFalse(list(self.home.iterdir()))
         self.assertEqual(self.calls(), '')
 
+    def test_invalid_muse_draft_tuning_is_rejected_without_changes(self):
+        with (self.repo / 'config.sh').open('a') as config:
+            config.write('\nLLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=0\n')
+        result = self.run_setup('--dry-run')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX must be a positive integer', result.stderr)
+        self.assertFalse(list(self.home.iterdir()))
+
     def test_configure_only_and_repeat(self):
         # Exercise a known context independently of the user's editable config.
         with (self.repo / 'config.sh').open('a') as config:
             config.write('\nCONTEXT_LENGTH=65536\n')
+            config.write('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=4\n')
+            config.write('LLAMA_SERVER_MUSE_UBATCH_SIZE=256\n')
         for _ in range(2):
             result = self.run_setup('--configure-only')
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -120,7 +131,9 @@ exit 1
         self.assertIn('[qwen4-35b-a3b-abliterated]', preset)
         self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset)
         self.assertIn('spec-type = draft-dflash', preset)
-        self.assertIn('spec-draft-n-max = 8', preset)
+        self.assertIn('spec-draft-n-max = 4', preset)
+        self.assertIn('ubatch-size = 256', preset)
+        self.assertIn('ubatch-size = 1024', preset)
         subprocess.run(['bash', '-n', str(self.home / '.config/local-model-setup/path.sh')], check=True)
         if shutil.which('fish'):
             subprocess.run(['fish', '-n', str(self.home / '.config/fish/conf.d/local-model-setup.fish')], check=True)

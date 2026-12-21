@@ -272,14 +272,27 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(result.stdout, 'bash_login')
 
     def test_opencode_configuration_and_skills_deployed(self):
-        self.write('.config/opencode/opencode.json', {'custom_flag': True})
+        self.write('.config/opencode/opencode.json', {
+            'custom_flag': True,
+            'agents': {
+                'build': {'mode': 'primary'},
+                'compaction': {'temperature': 0.2},
+            },
+        })
         self.write('.config/opencode/cli.json', {'plugins': ['custom-plugin'], 'extra': 1})
         self.run_configuration()
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertTrue(oc['custom_flag'])
         self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
-        self.assertEqual(oc['small_model'], 'opencode/deepseek-v4.1-flash-free')
-        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 6000}})
+        self.assertEqual(oc['small_model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 10000}, 'background': False})
+        self.assertEqual(oc['agents'], {
+            'build': {'mode': 'primary'},
+            'compaction': {
+                'temperature': 0.2,
+                'model': 'llama-cpp/muse-glimmer-1.5-30b-abliterated',
+            },
+        })
         self.assertEqual(set(oc['mcp']['servers']), set())
         self.assertIn('openuncensored', oc['provider'])
         for m in self.models:
@@ -316,6 +329,9 @@ class ConfigurationTests(unittest.TestCase):
                 'model_name': 'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
                 'model_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf'),
                 'model_draft_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf'),
+                'spec_draft_n_max': 3,
+                'ubatch_size': 512,
+                'context': 65536,
             }],
         }
         configure(self.home, [], '', context=65536, llama_server=llama_server)
@@ -343,19 +359,20 @@ class ConfigurationTests(unittest.TestCase):
         self.assertIn('device = Vulkan0', preset_text)
         self.assertIn('fit-target = 1024', preset_text)
         self.assertIn('threads = 8', preset_text)
+        self.assertIn('ctx-size = 65536', preset_text.split('[muse-glimmer-1.5-30b-abliterated]', 1)[1])
         self.assertIn('reasoning-budget = 1536', preset_text)
         self.assertIn('reasoning-preserve = false', preset_text)
         self.assertIn('cache-type-k = q4_0', preset_text)
         self.assertIn('cache-type-v = q4_0', preset_text)
-        self.assertIn('ubatch-size = 1024', preset_text)
+        self.assertIn('ubatch-size = 512', preset_text)
         self.assertIn('cache-ram = 8192', preset_text)
         self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset_text)
         self.assertIn('model-draft = ' + str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf'), preset_text)
         self.assertIn('spec-type = draft-dflash', preset_text)
-        self.assertIn('spec-draft-n-max = 8', preset_text)
+        self.assertIn('spec-draft-n-max = 3', preset_text)
         self.assertIn('cache-type-k = q8_0', preset_text)
         self.assertIn('cache-type-v = q8_0', preset_text)
-        self.assertIn('ubatch-size = 512', preset_text)
+        self.assertIn('ubatch-size = 1024', preset_text)
         self.assertIn('reasoning-effort = high', preset_text)
         self.assertIn('reasoning-budget = 4096', preset_text)
         self.assertIn('top-k = 64', preset_text)

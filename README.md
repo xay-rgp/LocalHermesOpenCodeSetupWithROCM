@@ -6,9 +6,9 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 - **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=40960`, `ubatch-size=1024`, `cache-ram=16384`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
-- **Ollama ROCm tuning:** `CONTEXT_LENGTH=40960`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`, and discrete GPU power profile `GPU_POWER_PROFILE=5` (COMPUTE).
+- **Ollama ROCm tuning:** `CONTEXT_LENGTH=40960`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (`buffer=12288`, `keep.tokens=6000`), context limit `40960`, `mcp` limited to the `playwright` server (`freefall` disabled), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
+- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (background summaries disabled, `buffer=8192`, `keep.tokens=10000`, Muse used for compaction), context limit `40960`, `mcp` limited to the `playwright` server (`freefall` disabled), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
 
 ## Run from Bash or Fish
 
@@ -17,7 +17,7 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.sh
 ```
 
-Run as your regular user, **not** `sudo bash`. The script requests sudo for system packages, the Ollama systemd drop-in, GPU power profile, and reading GPU verification logs. It performs `pacman -Syu --needed ...` (a full Arch upgrade) with pacman's usual confirmation, then enables/restarts `ollama.service` (and `qwen4-llama.service` when `llama-server` and the SC117 GGUF are present). Finish active generations first. Existing Ollama blobs are reused; internet access is required for full installs.
+Run as your regular user, **not** `sudo bash`. The script requests sudo for system packages, the Ollama systemd drop-in, and reading GPU verification logs. It performs `pacman -Syu --needed ...` (a full Arch upgrade) with pacman's usual confirmation, then enables/restarts `ollama.service` (and `qwen4-llama.service` when `llama-server` and the SC117 GGUF are present). Finish active generations first. Existing Ollama blobs are reused; internet access is required for full installs.
 
 Open a fresh terminal afterward. Start Hermes in your project directory with `hermes` or OpenCode with `opencode`. Use `/model MODEL` inside Hermes to switch between `Local llama.cpp` and `Local Ollama` models, or `hermes config` to inspect settings. See the [official local Ollama guide](https://hermes-agent.nousresearch.com/docs/guides/local-ollama-setup).
 
@@ -102,10 +102,9 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 
 - **System packages:** `ollama`, `ollama-rocm`, `opencode`, `git`, `curl`, `tar`, `python`, `python-yaml`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`.
 - **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=40960`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
-- **AMD discrete GPU power profile:** sets `/sys/class/drm/card*/device/pp_power_profile_mode` to `5` (COMPUTE) on GPUs with >2 GiB VRAM during `install` and `--tune-only`, and installs/enables `/etc/systemd/system/amd-gpu-power-profile.service` so `COMPUTE` persists across reboots.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
-  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (`buffer=12288`, `keep.tokens=6000`), context limit `40960`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and only the `playwright` MCP server (`freefall` disabled).
+  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (background summaries disabled, `buffer=8192`, `keep.tokens=10000`, Muse used for compaction), context limit `40960`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and only the `playwright` MCP server (`freefall` disabled).
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
   - `skills/`: deploys the 7 core bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change (`rust-development`, `python-development`, `bash-coding`, `game-development`, `debugging-mastery`, `software-architecture`, `performance-profiling`). Unused skills can be parked in `~/.config/opencode/skills-disabled/` to keep the prompt small.
@@ -117,7 +116,7 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 
 Changed existing configuration files receive timestamped `.backup-*` siblings. Unrelated YAML/JSON settings, permissions, other providers, and existing plugin entries are preserved. Repeated configuration runs make no writes when nothing changes.
 
-To undo the Ollama service configuration, remove `/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf` (and `/etc/systemd/system/amd-gpu-power-profile.service` if desired) and run `sudo systemctl daemon-reload && sudo systemctl restart ollama`. Restore individual YAML, JSON, or shell files from their `.backup-*` siblings as needed.
+To undo the Ollama service configuration, remove `/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf` and run `sudo systemctl daemon-reload && sudo systemctl restart ollama`. Restore individual YAML, JSON, or shell files from their `.backup-*` siblings as needed.
 
 ## Select the RX 9060 XT
 

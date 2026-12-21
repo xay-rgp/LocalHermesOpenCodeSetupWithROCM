@@ -96,6 +96,22 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     for key in ('$schema', 'model', 'small_model', 'compaction', 'mcp'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
+    template_agents = oc_template.get('agents', {})
+    if not isinstance(template_agents, dict):
+        raise ValueError(f'{template_dir / "opencode.json"}: agents must be an object')
+    if template_agents:
+        agents = oc_cfg.get('agents', {})
+        if not isinstance(agents, dict):
+            raise ValueError(f'{oc_path}: agents must be an object')
+        agents = dict(agents)
+        for name, agent_cfg in template_agents.items():
+            if not isinstance(agent_cfg, dict):
+                raise ValueError(f'{template_dir / "opencode.json"}: agents.{name} must be an object')
+            existing_agent = agents.get(name, {})
+            if not isinstance(existing_agent, dict):
+                raise ValueError(f'{oc_path}: agents.{name} must be an object')
+            agents[name] = {**existing_agent, **agent_cfg}
+        oc_cfg['agents'] = agents
     provider = oc_cfg.get('provider', {})
     if not isinstance(provider, dict):
         raise ValueError(f'{oc_path}: provider must be an object')
@@ -172,8 +188,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 'attachment': False,
                 'modalities': {'input': ['text'], 'output': ['text']},
                 'limit': {
-                    'context': context,
-                    'output': default_output,
+                    'context': int(extra.get('context', context)),
+                    'output': min(16384, int(extra.get('context', context))),
                 },
             }
         llama_provider.update({
@@ -390,6 +406,12 @@ esac
             if not isinstance(extra, dict) or not extra.get('model') or not extra.get('model_path'):
                 continue
             extra_model = extra['model']
+            spec_draft_n_max = extra.get('spec_draft_n_max', 3)
+            ubatch_size = extra.get('ubatch_size', 512)
+            if not isinstance(spec_draft_n_max, int) or spec_draft_n_max < 1:
+                raise ValueError(f'{extra_model}: spec_draft_n_max must be a positive integer')
+            if not isinstance(ubatch_size, int) or ubatch_size < 1:
+                raise ValueError(f'{extra_model}: ubatch_size must be a positive integer')
             draft_line = (f'model-draft = {extra["model_draft_path"]}\n'
                           if extra.get('model_draft_path') else '')
             preset_blocks.append(
@@ -397,15 +419,15 @@ esac
                 f'model = {extra["model_path"]}\n'
                 f'{draft_line}'
                 'spec-type = draft-dflash\n'
-                'spec-draft-n-max = 8\n'
+                f'spec-draft-n-max = {spec_draft_n_max}\n'
                 f'{device_line}'
                 'fit = on\n'
                 f'fit-target = {llama_fit_target}\n'
                 'flash-attn = on\n'
                 'cache-type-k = q8_0\n'
                 'cache-type-v = q8_0\n'
-                f'ctx-size = {context}\n'
-                'ubatch-size = 512\n'
+                f'ctx-size = {int(extra.get("context", context))}\n'
+                f'ubatch-size = {ubatch_size}\n'
                 'cache-ram = 8192\n'
                 'parallel = 1\n'
                 'threads = 8\n'
@@ -632,6 +654,9 @@ def main():
     parser.add_argument('--llama-server-muse-name', default='')
     parser.add_argument('--llama-server-muse-path', default='')
     parser.add_argument('--llama-server-muse-draft-path', default='')
+    parser.add_argument('--llama-server-muse-spec-draft-n-max', type=int, default=3)
+    parser.add_argument('--llama-server-muse-ubatch-size', type=int, default=512)
+    parser.add_argument('--llama-server-muse-context', type=int, default=65536)
     parser.add_argument('--llama-server-opencode-default', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
@@ -661,6 +686,9 @@ def main():
                 'model_name': args.llama_server_muse_name,
                 'model_path': args.llama_server_muse_path,
                 'model_draft_path': args.llama_server_muse_draft_path,
+                'spec_draft_n_max': args.llama_server_muse_spec_draft_n_max,
+                'ubatch_size': args.llama_server_muse_ubatch_size,
+                'context': args.llama_server_muse_context,
             }]
     openuncensored_key = os.environ.get('SETUP_OPENUNCENSORED_API_KEY', '').strip() or None
     configure(args.home, args.models, args.default, args.context, args.hermes_home, args.check_only,

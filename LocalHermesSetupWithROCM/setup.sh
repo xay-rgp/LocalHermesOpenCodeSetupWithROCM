@@ -74,7 +74,6 @@ MODEL_TOP_K="${MODEL_TOP_K:-}"
 MODEL_TOP_P="${MODEL_TOP_P:-}"
 MODEL_REPEAT_PENALTY="${MODEL_REPEAT_PENALTY:-}"
 MODEL_REPEAT_LAST_N="${MODEL_REPEAT_LAST_N:-}"
-GPU_POWER_PROFILE="${GPU_POWER_PROFILE:-}"
 if [[ -n "$TUNED_MODEL_NAME" ]]; then
   [[ "$TUNED_MODEL_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]] || { echo "Invalid TUNED_MODEL_NAME: $TUNED_MODEL_NAME" >&2; exit 2; }
   [[ "$TUNED_MODEL_NUM_GPU" =~ ^[1-9][0-9]*$ ]] || { echo 'TUNED_MODEL_NUM_GPU must be a positive integer.' >&2; exit 2; }
@@ -95,9 +94,6 @@ fi
 if [[ -n "$MODEL_REPEAT_LAST_N" ]]; then
   [[ "$MODEL_REPEAT_LAST_N" =~ ^[0-9]+$ ]] || { echo 'MODEL_REPEAT_LAST_N must be a non-negative integer.' >&2; exit 2; }
 fi
-if [[ -n "$GPU_POWER_PROFILE" ]]; then
-  [[ "$GPU_POWER_PROFILE" =~ ^[0-9]+$ ]] || { echo 'GPU_POWER_PROFILE must be a non-negative integer.' >&2; exit 2; }
-fi
 LLAMA_SERVER_MODEL_NAME="${LLAMA_SERVER_MODEL_NAME:-}"
 LLAMA_SERVER_MODEL_PATH="${LLAMA_SERVER_MODEL_PATH:-}"
 LLAMA_SERVER_PORT="${LLAMA_SERVER_PORT:-8080}"
@@ -110,6 +106,20 @@ LLAMA_SERVER_MUSE_MODEL="${LLAMA_SERVER_MUSE_MODEL:-}"
 LLAMA_SERVER_MUSE_NAME="${LLAMA_SERVER_MUSE_NAME:-}"
 LLAMA_SERVER_MUSE_PATH="${LLAMA_SERVER_MUSE_PATH:-}"
 LLAMA_SERVER_MUSE_DRAFT_PATH="${LLAMA_SERVER_MUSE_DRAFT_PATH:-}"
+LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX="${LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX:-3}"
+LLAMA_SERVER_MUSE_UBATCH_SIZE="${LLAMA_SERVER_MUSE_UBATCH_SIZE:-512}"
+LLAMA_SERVER_MUSE_CONTEXT_LENGTH="${LLAMA_SERVER_MUSE_CONTEXT_LENGTH:-65536}"
+if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+  [[ "$LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX" =~ ^[1-9][0-9]*$ ]] || {
+    echo 'LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX must be a positive integer.' >&2; exit 2;
+  }
+  [[ "$LLAMA_SERVER_MUSE_UBATCH_SIZE" =~ ^[1-9][0-9]*$ ]] || {
+    echo 'LLAMA_SERVER_MUSE_UBATCH_SIZE must be a positive integer.' >&2; exit 2;
+  }
+  [[ "$LLAMA_SERVER_MUSE_CONTEXT_LENGTH" =~ ^[1-9][0-9]*$ ]] || {
+    echo 'LLAMA_SERVER_MUSE_CONTEXT_LENGTH must be a positive integer.' >&2; exit 2;
+  }
+fi
 LLAMA_SERVER_OPENCODE_DEFAULT="${LLAMA_SERVER_OPENCODE_DEFAULT:-}"
 OPENCODE_SKILLS=("${OPENCODE_SKILLS[@]+"${OPENCODE_SKILLS[@]}"}")
 HAS_MODEL_SAMPLING_PARAMS=false
@@ -134,9 +144,6 @@ Target: Arch Linux x86_64 with an AMD ROCm-supported GPU.
    Restrict ROCm to GPU UUID=$ROCM_GPU_UUID (exclude the iGPU).
    Enable and restart ollama.service (interrupts active generations).
 PLAN
-  if [[ -n "$GPU_POWER_PROFILE" ]]; then
-    echo "   Set AMD discrete GPU power profile to $GPU_POWER_PROFILE (COMPUTE)."
-  fi
   if [[ ${#MODELS[@]} -gt 0 ]]; then
     echo "3. Pull these models (existing downloads are reused):"
     printf '   %s\n' "${MODELS[@]}"
@@ -240,45 +247,16 @@ configure_agents() {
       extra_args+=(--llama-server-muse-model "$LLAMA_SERVER_MUSE_MODEL"
                    --llama-server-muse-name "$LLAMA_SERVER_MUSE_NAME"
                    --llama-server-muse-path "$LLAMA_SERVER_MUSE_PATH"
-                   --llama-server-muse-draft-path "$LLAMA_SERVER_MUSE_DRAFT_PATH")
+                   --llama-server-muse-draft-path "$LLAMA_SERVER_MUSE_DRAFT_PATH"
+                   --llama-server-muse-spec-draft-n-max "$LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX"
+                   --llama-server-muse-ubatch-size "$LLAMA_SERVER_MUSE_UBATCH_SIZE"
+                   --llama-server-muse-context "$LLAMA_SERVER_MUSE_CONTEXT_LENGTH")
     fi
   fi
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" \
     --context "$CONTEXT_LENGTH" --hermes-home "${HERMES_HOME:-$HOME/.hermes}" \
     --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]+"${AGENT_MODELS[@]}"}" \
     "${extra_args[@]}" "$@"
-}
-
-apply_gpu_power_profile() {
-  [[ -n "$GPU_POWER_PROFILE" ]] || return 0
-  local card vram matched=false
-  for card in /sys/class/drm/card[0-9]/device; do
-    [[ -f "$card/power_dpm_force_performance_level" && -f "$card/pp_power_profile_mode" && -f "$card/mem_info_vram_total" ]] || continue
-    vram=$(cat "$card/mem_info_vram_total" 2>/dev/null || echo 0)
-    # Target the discrete GPU (> 2 GiB VRAM), skipping small iGPUs.
-    if [[ "$vram" =~ ^[0-9]+$ ]] && (( vram > 2147483648 )); then
-      matched=true
-      echo "Setting AMD GPU power profile ($card) to $GPU_POWER_PROFILE..."
-      sudo sh -c 'echo manual > "$1/power_dpm_force_performance_level" && echo "$2" > "$1/pp_power_profile_mode"' \
-        _ "$card" "$GPU_POWER_PROFILE" || echo "Warning: could not set GPU power profile on $card." >&2
-    fi
-  done
-  if [[ "$matched" == true ]]; then
-    local unit=/etc/systemd/system/amd-gpu-power-profile.service
-    sudo tee "$unit" >/dev/null <<EOF
-[Unit]
-Description=Set AMD discrete GPU power profile to ${GPU_POWER_PROFILE} (COMPUTE)
-After=multi-user.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c 'for c in /sys/class/drm/card[0-9]/device; do [ -f "\$c/power_dpm_force_performance_level" ] && [ -f "\$c/pp_power_profile_mode" ] && [ -f "\$c/mem_info_vram_total" ] || continue; v=\$(cat "\$c/mem_info_vram_total" 2>/dev/null || echo 0); if [ "\$v" -gt 2147483648 ] 2>/dev/null; then echo manual > "\$c/power_dpm_force_performance_level" && echo ${GPU_POWER_PROFILE} > "\$c/pp_power_profile_mode"; fi; done'
-
-[Install]
-WantedBy=multi-user.target
-EOF
-    sudo systemctl daemon-reload >/dev/null 2>&1 && sudo systemctl enable amd-gpu-power-profile.service >/dev/null 2>&1 || true
-  fi
 }
 
 append_sampling_parameters() {
@@ -386,8 +364,6 @@ for ((attempt=0; attempt<60; attempt++)); do
   sleep 1
 done
 [[ "$ready" == true ]] || { echo 'Ollama failed to start. Run: journalctl -u ollama -n 100' >&2; exit 1; }
-apply_gpu_power_profile
-
 if [[ "$MODE" == tune-only ]]; then
   create_tuned_model
   # Verify the service before updating the agent settings.

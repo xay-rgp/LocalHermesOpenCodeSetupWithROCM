@@ -30,10 +30,6 @@ ROCM_GPU_UUID="GPU-4f3288ca66e47853"
 KEEP_ALIVE="30m" # Avoid model reloads between nearby conversations.
 FLASH_ATTENTION=1
 KV_CACHE_TYPE="q4_0"  # ~1/4 of f16 KV memory; use q8_0 or f16 if quality regresses
-# AMD discrete GPU power profile via sysfs (5 = COMPUTE removes clock ramp-up lag; empty to skip).
-# Disabled: leave empty unless you explicitly want setup to change the GPU power profile.
-GPU_POWER_PROFILE=""
-
 # Opt in with: PERFORMANCE_PROFILE=speed bash setup.sh --tune-only
 # A smaller context leaves more VRAM for model layers, reducing CPU offload.
 PERFORMANCE_PROFILE="${PERFORMANCE_PROFILE:-custom}"
@@ -76,6 +72,10 @@ LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b-abliterated"
 LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)"
 LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
+LLAMA_SERVER_MUSE_CONTEXT_LENGTH=65536
+# Benchmarked DFlash depth and prompt microbatch for this model/hardware.
+LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=3
+LLAMA_SERVER_MUSE_UBATCH_SIZE=512
 
 # Upstream OpenCode skills installed globally (~/.agents/skills) via `npx skills add`.
 # Format: "owner/repo|skill1,skill2,..." (trimmed to core high-impact skills to minimize prompt bloat).
