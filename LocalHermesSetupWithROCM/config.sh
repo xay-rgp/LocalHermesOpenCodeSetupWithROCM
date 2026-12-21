@@ -22,8 +22,8 @@ MODEL_REPEAT_PENALTY="1.12"
 MODEL_REPEAT_LAST_N="256"
 
 # Shared context length across llama-server, Ollama, Hermes, and OpenCode.
-# 40960 (40K) with q4_0 KV cache keeps prefill fast and leaves VRAM headroom on 16 GB GPUs.
-CONTEXT_LENGTH=40960
+# 32768 (32K) with q4_0 KV cache leaves more VRAM headroom on 16 GB GPUs.
+CONTEXT_LENGTH=32768
 # Only expose this RX 9060 XT to Ollama. On another machine, replace the UUID
 # with its GPU's Uuid from: sudo -u ollama /opt/rocm/bin/rocminfo
 ROCM_GPU_UUID="GPU-4f3288ca66e47853"
@@ -31,7 +31,8 @@ KEEP_ALIVE="30m" # Avoid model reloads between nearby conversations.
 FLASH_ATTENTION=1
 KV_CACHE_TYPE="q4_0"  # ~1/4 of f16 KV memory; use q8_0 or f16 if quality regresses
 # AMD discrete GPU power profile via sysfs (5 = COMPUTE removes clock ramp-up lag; empty to skip).
-GPU_POWER_PROFILE=5
+# Disabled: leave empty unless you explicitly want setup to change the GPU power profile.
+GPU_POWER_PROFILE=""
 
 # Opt in with: PERFORMANCE_PROFILE=speed bash setup.sh --tune-only
 # A smaller context leaves more VRAM for model layers, reducing CPU offload.
@@ -39,7 +40,7 @@ PERFORMANCE_PROFILE="${PERFORMANCE_PROFILE:-custom}"
 case "$PERFORMANCE_PROFILE" in
   custom) ;;
   speed)
-    CONTEXT_LENGTH=40960
+    CONTEXT_LENGTH=32768
     FLASH_ATTENTION=1
     KV_CACHE_TYPE="q4_0"
     KEEP_ALIVE="30m"
@@ -53,11 +54,12 @@ HERMES_CHANNEL="stable"
 # Local llama-server model (OpenAI-compatible API, separate from Ollama).
 # Set LLAMA_SERVER_MODEL="" to disable llama-server integration.
 LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
-LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
-LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
+LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ2_S)"
+LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq2s/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf"
+# Shard 2 is a stamped IQ4_NL PLE/engram table (11.52 GB) symlinked beside shard 1.
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
-LLAMA_SERVER_IDLE_SECONDS=300
+LLAMA_SERVER_IDLE_SECONDS=900
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"

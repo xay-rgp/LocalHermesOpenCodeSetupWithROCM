@@ -196,7 +196,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     return pending
 
 
-def configure(home, models, default, context=40960, hermes_home=None, check_only=False, llama_server=None, openuncensored_api_key=None):
+def configure(home, models, default, context=32768, hermes_home=None, check_only=False, llama_server=None, openuncensored_api_key=None):
     llama_is_default = bool(llama_server and llama_server.get('model') and llama_server.get('is_default'))
     if len(set(models)) != len(models):
         raise ValueError('Models must be unique and include the default')
@@ -328,7 +328,7 @@ esac
     if llama_server and llama_server.get('model') and llama_server.get('model_path'):
         llama_model = llama_server['model']
         llama_port = str(llama_server.get('port', 8080))
-        llama_idle = int(llama_server.get('idle_seconds', 300))
+        llama_idle = int(llama_server.get('idle_seconds', 900))
         llama_fit_target = int(llama_server.get('fit_target_mib', 1024))
         llama_kv_cache = llama_server.get('kv_cache_type', 'q4_0')
         llama_device = llama_server.get('device', '').strip()
@@ -351,7 +351,7 @@ esac
             f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
             'ubatch-size = 1024\n'
-            'cache-ram = 16384\n'
+            'cache-ram = 8192\n'
             'parallel = 1\n'
             'threads = 8\n'
             'jinja = true\n'
@@ -457,7 +457,7 @@ esac
         env_gpu = f'Environment="ROCR_VISIBLE_DEVICES={gpu_uuid}"\n' if gpu_uuid else ''
         pending[service_path] = (
             '[Unit]\n'
-            'Description=SC117 Qwen4-35B-A3B Abliterated (GSQ-RCO IQ3_XXS) via llama-server router (auto-unload on idle)\n'
+            'Description=SC117 Qwen4-35B-A3B Abliterated (GSQ-RCO IQ2_S) via llama-server router (auto-unload on idle)\n'
             'After=network.target\n\n'
             '[Service]\n'
             'Type=simple\n'
@@ -559,7 +559,7 @@ def main():
     parser.add_argument('--home', type=Path, required=True)
     parser.add_argument('--models', nargs='*', default=[])
     parser.add_argument('--default', default='')
-    parser.add_argument('--context', type=int, default=40960)
+    parser.add_argument('--context', type=int, default=32768)
     parser.add_argument('--hermes-home', type=Path)
     parser.add_argument('--discover-installed', action='store_true')
     parser.add_argument('--check-only', action='store_true')
@@ -569,7 +569,7 @@ def main():
     parser.add_argument('--llama-server-url', default='http://127.0.0.1:8080/v1')
     parser.add_argument('--llama-server-port', type=int, default=8080)
     parser.add_argument('--llama-server-api-key', default='local-llama')
-    parser.add_argument('--llama-server-idle-seconds', type=int, default=300)
+    parser.add_argument('--llama-server-idle-seconds', type=int, default=900)
     parser.add_argument('--llama-server-fit-target', type=int, default=1024)
     parser.add_argument('--llama-server-kv-cache', default='q4_0')
     parser.add_argument('--llama-server-device', default='')
