@@ -209,6 +209,9 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 raise ValueError(
                     f'OpenCode default llama-server model {opencode_default!r} is not configured')
             oc_cfg['model'] = f'llama-cpp/{opencode_default}'
+            # Use the same model for small tasks: the one-model router would
+            # otherwise evict and reload between the two presets on every call.
+            oc_cfg['small_model'] = oc_cfg['model']
     oc_cfg['provider'] = provider
     pending[oc_path] = json.dumps(oc_cfg, indent=2) + '\n'
 

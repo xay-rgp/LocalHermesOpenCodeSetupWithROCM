@@ -284,7 +284,7 @@ class ConfigurationTests(unittest.TestCase):
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertTrue(oc['custom_flag'])
         self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
-        self.assertEqual(oc['small_model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        self.assertEqual(oc['small_model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 10000}, 'background': False})
         self.assertEqual(oc['agents'], {
             'build': {'mode': 'primary'},
@@ -337,6 +337,7 @@ class ConfigurationTests(unittest.TestCase):
         configure(self.home, [], '', context=65536, llama_server=llama_server)
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
+        self.assertEqual(oc['small_model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['qwen4-35b-a3b-abliterated']['name'],
             'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',

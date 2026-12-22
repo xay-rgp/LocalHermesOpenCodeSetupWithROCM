@@ -1,7 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
-  "small_model": "llama-cpp/qwen4-35b-a3b-abliterated",
+  "small_model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
   "compaction": {
     "auto": true,
     "buffer": 8192,
