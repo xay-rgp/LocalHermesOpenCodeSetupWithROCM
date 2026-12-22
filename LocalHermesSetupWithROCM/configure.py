@@ -537,7 +537,7 @@ esac
         env_gpu = f'Environment="ROCR_VISIBLE_DEVICES={gpu_uuid}"\n' if gpu_uuid else ''
         pending[service_path] = (
             '[Unit]\n'
-            'Description=SC117 Qwen4-35B-A3B Abliterated (GSQ-RCO IQ2_S) via llama-server router (auto-unload on idle)\n'
+            'Description=SC117 Qwen4-35B-A3B Abliterated (GSQ-RCO IQ3_XXS) via llama-server router (auto-unload on idle)\n'
             'After=network.target\n\n'
             '[Service]\n'
             'Type=simple\n'

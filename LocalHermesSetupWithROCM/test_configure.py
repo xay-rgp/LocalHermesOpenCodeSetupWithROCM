@@ -312,8 +312,8 @@ class ConfigurationTests(unittest.TestCase):
     def test_llama_server_sc117_configuration(self):
         llama_server = {
             'model': 'qwen4-35b-a3b-abliterated',
-            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
-            'model_path': str(self.home / 'models/qwen4-sc117-iq2s/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf'),
+            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
+            'model_path': str(self.home / 'models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf'),
             'base_url': 'http://127.0.0.1:8080/v1',
             'port': 8080,
             'api_key': 'local-llama',
@@ -340,7 +340,7 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(oc['small_model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['qwen4-35b-a3b-abliterated']['name'],
-            'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
+            'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
         )
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
@@ -386,7 +386,7 @@ class ConfigurationTests(unittest.TestCase):
     def test_unknown_opencode_llama_default_is_rejected(self):
         llama_server = {
             'model': 'qwen4-35b-a3b-abliterated',
-            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ2_S)',
+            'model_name': 'Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)',
             'model_path': str(self.home / 'qwen4.gguf'),
             'base_url': 'http://127.0.0.1:8080/v1',
             'port': 8080,

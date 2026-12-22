@@ -50,8 +50,8 @@ HERMES_CHANNEL="stable"
 # Local llama-server model (OpenAI-compatible API, separate from Ollama).
 # Set LLAMA_SERVER_MODEL="" to disable llama-server integration.
 LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
-LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ2_S)"
-LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq2s/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-abliterated-00001-of-00002.gguf"
+LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
+LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
 # Shard 2 is a stamped IQ4_NL PLE/engram table (11.52 GB) symlinked beside shard 1.
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
