@@ -125,7 +125,7 @@ exit 1
         self.assertEqual(opencode['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(
             opencode['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
-            'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
+            'Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)',
         )
         preset = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
         self.assertIn('[qwen4-35b-a3b-abliterated]', preset)

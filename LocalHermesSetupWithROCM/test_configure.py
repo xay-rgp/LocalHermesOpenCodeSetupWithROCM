@@ -326,8 +326,8 @@ class ConfigurationTests(unittest.TestCase):
             'opencode_default': 'muse-glimmer-1.5-30b-abliterated',
             'extra_models': [{
                 'model': 'muse-glimmer-1.5-30b-abliterated',
-                'model_name': 'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
-                'model_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf'),
+                'model_name': 'Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)',
+                'model_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf'),
                 'model_draft_path': str(self.home / 'models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf'),
                 'spec_draft_n_max': 3,
                 'ubatch_size': 512,
@@ -344,7 +344,7 @@ class ConfigurationTests(unittest.TestCase):
         )
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['name'],
-            'Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)',
+            'Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)',
         )
         self.assertEqual(
             oc['provider']['llama-cpp']['models']['muse-glimmer-1.5-30b-abliterated']['limit'],

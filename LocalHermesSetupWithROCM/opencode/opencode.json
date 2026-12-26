@@ -42,7 +42,7 @@
           }
         },
         "muse-glimmer-1.5-30b-abliterated": {
-          "name": "Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)",
+          "name": "Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)",
           "tool_call": true,
           "attachment": false,
           "modalities": {

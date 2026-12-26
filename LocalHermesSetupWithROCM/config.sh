@@ -69,8 +69,8 @@ LLAMA_SERVER_OPENCODE_DEFAULT="muse-glimmer-1.5-30b-abliterated"
 # (selected in OpenCode as llama-cpp/muse-glimmer-1.5-30b-abliterated). Set the
 # model name to "" to disable this preset.
 LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b-abliterated"
-LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)"
-LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf"
+LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)"
+LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_CONTEXT_LENGTH=65536
 # Benchmarked DFlash depth and prompt microbatch for this model/hardware.

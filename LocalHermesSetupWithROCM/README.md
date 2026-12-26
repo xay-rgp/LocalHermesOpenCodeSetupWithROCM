@@ -4,7 +4,7 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
+- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
 - **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=1024`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
@@ -22,7 +22,7 @@ Run as your regular user, **not** `sudo bash`. The script requests sudo for syst
 
 Open a fresh terminal afterward. Start Hermes in your project directory with `hermes` or OpenCode with `opencode`. Use `/model MODEL` inside Hermes to switch between `Local llama.cpp` and `Local Ollama` models, or `hermes config` to inspect settings. See the [official local Ollama guide](https://hermes-agent.nousresearch.com/docs/guides/local-ollama-setup).
 
-## Local `llama-server` (Qwen4 IQ3_XXS + IQ4_NL PLE, Muse Glimmer Abliterated INT4-Q4_K + DFlash)
+## Local `llama-server` (Qwen4 IQ3_XXS + IQ4_NL PLE, Muse Glimmer Abliterated i1-Q3_K_M + DFlash)
 
 `config.sh` enables the local `llama-server` router by default (`LLAMA_SERVER_DEFAULT=1`):
 
@@ -43,8 +43,8 @@ LLAMA_SERVER_OPENCODE_DEFAULT="muse-glimmer-1.5-30b-abliterated"
 
 # Secondary Muse Glimmer Abliterated model served by the same router.
 LLAMA_SERVER_MUSE_MODEL="muse-glimmer-1.5-30b-abliterated"
-LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (INT4-Q4_K + DFlash)"
-LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf"
+LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)"
+LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=3
 LLAMA_SERVER_MUSE_UBATCH_SIZE=512
@@ -80,7 +80,7 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
    - Symlink `~/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00002-of-00002.gguf -> ../qwen4-sc117-iq2s/ngram/Qwen4-35B-A3B-engram-IQ4_NL.gguf`
    - Optional fallback: the older IQ2_S shard 1 + the same IQ4_NL table remain under `~/models/qwen4-sc117-iq2s/`; point `LLAMA_SERVER_MODEL_PATH` there to switch back. IQ3_S (16.61 GB) does not fit on the 16 GB card and falls back to CPU (~20 tok/s).
 3. **Place the Muse Glimmer Abliterated model + DFlash drafter** in `~/models/muse-glimmer-1.5-30b-abliterated/` (or set `LLAMA_SERVER_MUSE_MODEL=""` to disable the secondary preset):
-   - `~/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated-INT4-Q4_K.gguf` (`mrfakename/Muse-Glimmer-1.5-30B-abliterated-GGUF`, 15.69 GB)
+   - `~/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf` (`mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF`, imatrix Q3_K_M from `mrfakename/Muse-Glimmer-1.5-30B-abliterated`, 13.68 GB)
    - `~/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf` (paired DFlash-2 drafter, 1.88 GB)
 4. Run `bash setup.sh` (or `systemctl --user enable --now qwen4-llama.service` after placing the files).
 
@@ -88,7 +88,7 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
 
 - **Best-fitting quant:** IQ3_XXS shard 1 (15.54 GB) + IQ4_NL n-gram/PLE table (11.52 GB) fits on the 16 GB card (~16.1–16.3 GB VRAM) and measured ~92–104 tok/s generation / ~1,600 tok/s warm prompt prefill (with the CPU tensor-override warning; `--load-mode none` is suggested by llama.cpp for that case but was not needed for this speed). The less-quantized IQ3_S shard 1 (16.61 GB) is too large to fit: with `fit = on` it is offloaded to CPU and runs ~20 tok/s. The older IQ2_S shard 1 (13.39 GB) + IQ4_NL table used ~14.2 GB VRAM and reached ~101 tok/s generation / ~1,500 tok/s warm prompt prefill; it remains under `~/models/qwen4-sc117-iq2s/` as fallback. The IQ4_NL table has higher relative RMSE than Q8_0 (per Unsloth model card), while IQ3_XXS has less quantization loss than IQ2_S.
 - **MTP draft depth:** `spec-draft-n-max = 2` was fastest; values 3 and 4 were slower (draft overhead outweighed extra accepted tokens).
-- **Muse Glimmer 1.5 30B Abliterated:** uses `mrfakename/Muse-Glimmer-1.5-30B-abliterated-GGUF` INT4-Q4_K (15.69 GB) with its paired DFlash-2 drafter (1.88 GB) for ~17.6 GB total (the smallest abliterated quant; the base UD-IQ2_XS was ~13.4 GB). DFlash fitting logs a benign `dflash requires ctx_other to be set` warning during load.
+- **Muse Glimmer 1.5 30B Abliterated:** uses `mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF` i1-Q3_K_M (13.68 GB), an imatrix 3-bit quant of the same `mrfakename/Muse-Glimmer-1.5-30B-abliterated` BF16 weights, with the paired DFlash-2 drafter (1.88 GB) for ~15.6 GB total. Stepping down from INT4-Q4_K (15.69 GB) frees ~2 GB of VRAM for the drafter/KV cache; expect ~2x higher KL and lower top-1 token agreement (~92% vs ~95% class) versus 4-bit. DFlash fitting logs a benign `dflash requires ctx_other to be set` warning during load.
 - **Muse DFlash depth:** uncached 256-token A/B runs measured about 25.8 tok/s at depth 3 and 9.1 tok/s at depth 8; depth 2, 4, and 5 were also tested, with depth 3 fastest in these runs.
 - **Context/cache/idle:** `ctx-size = 65536`, `cache-ram = 8192`, and `LLAMA_SERVER_IDLE_SECONDS = 900` reduce VRAM/host RAM pressure and avoid most 4–8 s cold model reloads while preserving auto-unload after 15 minutes idle.
 - **OpenCode prompt overhead & model swaps:** Playwright MCP is disabled (`mcp.servers = {}`), and compaction uses `buffer = 8192`, `keep.tokens = 10000` with context limit 65536. Keeping both OpenCode's default and small model on Muse avoids router evictions/reloads when OpenCode makes title/summary calls; previously the one-model router swapped between Muse and Qwen4 repeatedly, discarding the prompt cache and forcing large re-prefills. Local Muse handles small tasks and compaction summaries, avoiding automatic calls to hosted free models. Use the `qwen4-35b-a3b-abliterated` model explicitly in OpenCode when a task needs Qwen4's higher tok/s; the router then swaps once per change.
