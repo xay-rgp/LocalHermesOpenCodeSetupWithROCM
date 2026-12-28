@@ -84,8 +84,47 @@ def memory_files(hermes_home, memory):
     return pending
 
 
+def local_ai_agent(home):
+    """Validate only the managed V2 profile. Never install neighboring files."""
+    source = Path(__file__).resolve().parent / 'opencode/agents/local-ai.md'
+    destination = home / '.config/opencode/agents/local-ai.md'
+    for path in (source, source.parent, destination, destination.parent, destination.parent.parent):
+        if path.is_symlink():
+            raise ValueError(f'Refusing symlink in OpenCode agent path {path}')
+    text = source.read_text(encoding='utf-8')
+    header, marker, prompt = text.removeprefix('---\n').partition('\n---\n')
+    if not text.startswith('---\n') or not marker or not prompt.strip():
+        raise ValueError(f'{source}: expected YAML frontmatter and a prompt')
+    agent = yaml.safe_load(header)
+    if (not isinstance(agent, dict) or agent.get('mode') != 'primary'
+            or agent.get('model') != 'llama-cpp/muse-glimmer-1.5-30b-abliterated'
+            or agent.get('name', 'local-ai') != 'local-ai'):
+        raise ValueError(f'{source}: expected the local-ai Muse primary agent')
+    rules = agent.get('permissions')
+    actions = {'read', 'glob', 'grep', 'edit', 'shell', 'skill', 'websearch',
+               'webfetch', 'external_directory', 'subagent'}
+    if not isinstance(rules, list) or any(
+        not isinstance(rule, dict) or rule.get('action') not in actions
+        or not isinstance(rule.get('resource'), str) or not rule['resource'].strip()
+        or rule.get('effect') not in ('allow', 'deny', 'ask') for rule in rules
+    ):
+        raise ValueError(f'{source}: invalid local-ai permission rules')
+    if [r for r in rules if r['action'] == 'subagent'] != [
+            {'action': 'subagent', 'resource': '*', 'effect': 'deny'}]:
+        raise ValueError(f'{source}: local-ai must deny delegation')
+    return destination, text
+
+
+def merge_defaults(config, defaults):
+    for key, value in defaults.items():
+        if key not in config:
+            config[key] = value
+        elif isinstance(value, dict) and isinstance(config[key], dict):
+            merge_defaults(config[key], value)
+
+
 def opencode_files(home, ordered_models, context, llama_server=None):
-    """Prepare OpenCode config, CLI theme/plugins, and bundled skills without touching secrets or memories."""
+    """Prepare OpenCode config, agents, CLI theme/plugins, and skills without touching secrets or memories."""
     template_dir = Path(__file__).resolve().parent / 'opencode'
     opencode_dir = home / '.config/opencode'
     pending = {}
@@ -93,7 +132,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     oc_path = opencode_dir / 'opencode.json'
     oc_template = read_json(template_dir / 'opencode.json')
     oc_cfg = read_json(oc_path)
-    for key in ('$schema', 'model', 'small_model', 'compaction', 'mcp'):
+    merge_defaults(oc_cfg, {k: oc_template[k] for k in ('compaction', 'mcp') if k in oc_template})
+    for key in ('$schema', 'model', 'small_model', 'default_agent'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
     template_agents = oc_template.get('agents', {})
@@ -218,7 +258,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     cli_path = opencode_dir / 'cli.json'
     cli_template = read_json(template_dir / 'cli.json')
     cli_cfg = read_json(cli_path)
-    for key in ('$schema', 'theme', 'animations', 'session'):
+    merge_defaults(cli_cfg, {'session': cli_template.get('session', {})})
+    for key in ('$schema', 'theme', 'animations'):
         if key in cli_template:
             cli_cfg[key] = cli_template[key]
     existing_plugins = cli_cfg.get('plugins', [])
@@ -235,6 +276,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 rel = src.relative_to(skills_src)
                 pending[opencode_dir / 'skills' / rel] = src.read_text(encoding='utf-8')
 
+    path, text = local_ai_agent(home)
+    pending[path] = text
     return pending
 
 
@@ -663,7 +706,13 @@ def main():
     parser.add_argument('--llama-server-opencode-default', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
+    parser.add_argument('--agent-only', action='store_true')
     args = parser.parse_args()
+    if args.agent_only:
+        path, text = local_ai_agent(args.home)
+        if not args.check_only:
+            save(path, text)
+        return
     if args.discover_installed:
         args.models = list(dict.fromkeys(args.models + installed_models()))
     llama_server = None

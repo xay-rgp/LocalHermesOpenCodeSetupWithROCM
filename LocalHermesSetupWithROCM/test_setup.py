@@ -72,8 +72,46 @@ exit 1
         result = self.run_setup('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('power profile', result.stdout.lower())
+        self.assertIn('local-ai.md', result.stdout)
         self.assertFalse(list(self.home.iterdir()))
         self.assertEqual(self.calls(), '')
+
+    def test_agent_only_is_scoped_and_repeatable(self):
+        directory = self.home / '.config/opencode/agents'
+        directory.mkdir(parents=True)
+        agent = directory / 'local-ai.md'
+        agent.write_text('old')
+        config = directory.parent / 'opencode.json'
+        config.write_text('{}')
+        (self.repo / 'opencode/agents/reviewer.md').write_text('unmanaged')
+        for _ in range(2):
+            result = self.run_setup('--agent-only')
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
+        self.assertEqual(agent.read_bytes(), (self.repo / 'opencode/agents/local-ai.md').read_bytes())
+        backups = list(directory.glob('local-ai.md.backup-*'))
+        self.assertEqual([b.read_text() for b in backups], ['old'])
+        self.assertEqual(config.read_text(), '{}')
+        self.assertEqual({p for p in self.home.rglob('*') if p.is_file()}, {agent, config, *backups})
+        self.assertEqual(self.calls(), '')
+
+    def test_agent_only_rejects_invalid_bundle_before_writing(self):
+        source = self.repo / 'opencode/agents/local-ai.md'
+        original = source.read_text()
+        for bad in ('---\nmode: primary', original.replace('permissions:', 'permission:'),
+                    original.replace('subagent', 'task'), original.replace('llama-cpp/', 'other/')):
+            source.write_text(bad)
+            self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
+            self.assertFalse(list(self.home.iterdir()))
+
+    def test_agent_only_rejects_symlink_directory(self):
+        directory = self.home / '.config/opencode'
+        directory.mkdir(parents=True)
+        (directory / 'agents').symlink_to(self.root)
+        self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
+        self.assertFalse((self.root / 'local-ai.md').exists())
 
     def test_speed_profile_reduces_context_and_remains_local(self):
         self.env['PERFORMANCE_PROFILE'] = 'speed'
@@ -113,6 +151,9 @@ exit 1
         for _ in range(2):
             result = self.run_setup('--configure-only')
             self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         self.assertEqual(self.calls(), '')
         self.assertFalse(list(self.home.rglob('*.backup-*')))
         model = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())['model']
@@ -143,6 +184,9 @@ exit 1
     def test_install_flow(self):
         result = self.run_setup()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         calls = self.calls()
         self.assertIn('pacman -Syu --needed', calls)
         self.assertIn('opencode', calls)
@@ -177,6 +221,9 @@ exit 1
         self.env['VERIFY_FAIL'] = '0'
         result = self.run_setup('--tune-only')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         self.assertNotIn('pacman', self.calls())
         self.assertNotIn('ollama pull', self.calls())
         self.assertNotIn('installer', self.calls())

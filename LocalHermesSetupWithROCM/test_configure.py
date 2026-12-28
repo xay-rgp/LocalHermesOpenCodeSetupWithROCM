@@ -283,9 +283,10 @@ class ConfigurationTests(unittest.TestCase):
         self.run_configuration()
         oc = json.loads((self.home / '.config/opencode/opencode.json').read_text())
         self.assertTrue(oc['custom_flag'])
+        self.assertEqual(oc['default_agent'], 'local-ai')
         self.assertEqual(oc['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
         self.assertEqual(oc['small_model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
-        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 10000}, 'background': False})
+        self.assertEqual(oc['compaction'], {'auto': True, 'buffer': 8192, 'keep': {'tokens': 10000}, 'background': True})
         self.assertEqual(oc['agents'], {
             'build': {'mode': 'primary'},
             'compaction': {
@@ -308,6 +309,68 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse((self.home / '.config/opencode/service.json').exists())
         self.assertFalse((self.home / '.config/opencode/AGENTS.md').exists())
         self.assertTrue(list((self.home / '.config/opencode').glob('opencode.json.backup-*')))
+
+    def test_local_ai_agent_deployed_from_bundle_and_idempotent(self):
+        source = Path(__file__).parent / 'opencode/agents/local-ai.md'
+        destination = self.home / '.config/opencode/agents/local-ai.md'
+        self.assertTrue(source.is_file(), 'the setup bundle must include its OpenCode agent')
+        unrelated = self.home / '.config/opencode/agents/reviewer.md'
+        unrelated.parent.mkdir(parents=True)
+        unrelated.write_text('User-owned reviewer agent\n')
+
+        self.run_configuration()
+
+        self.assertEqual(unrelated.read_text(), 'User-owned reviewer agent\n')
+        self.assertEqual(destination.read_text(), source.read_text())
+        frontmatter = destination.read_text().split('---', 2)[1]
+        agent = yaml.safe_load(frontmatter)
+        self.assertEqual(agent['mode'], 'primary')
+        self.assertEqual(agent['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
+        self.assertTrue(any(
+            rule.get('action') == 'subagent' and rule.get('effect') == 'deny'
+            for rule in agent['permissions']))
+        self.assertIn('Rust', destination.read_text())
+        first_backups = sorted(str(p) for p in destination.parent.glob('local-ai.md.backup-*'))
+
+        self.run_configuration()
+
+        self.assertEqual(destination.read_text(), source.read_text())
+        self.assertEqual(sorted(str(p) for p in destination.parent.glob('local-ai.md.backup-*')),
+                         first_backups)
+
+    def test_local_ai_ordered_permissions(self):
+        self.run_configuration()
+        text = (self.home / '.config/opencode/agents/local-ai.md').read_text()
+        rules = yaml.safe_load(text.split('---', 2)[1])['permissions']
+        # Exercise the subset of V2 wildcard syntax used in this bundle.
+        import re
+        def effect(action, value):
+            for rule in reversed(rules):
+                pattern = re.escape(rule['resource']).replace(r'\*', '.*')
+                if rule['action'] == action and re.fullmatch(pattern, value):
+                    return rule['effect']
+        for cmd in ('git status --short', 'cargo check -j 4', 'cargo test -p core'):
+            self.assertEqual(effect('shell', cmd), 'allow')
+        for cmd in ('rm file', 'git reset --hard', 'cargo clean', 'python script.py', 'mv a b'):
+            self.assertEqual(effect('shell', cmd), 'ask')
+        self.assertEqual(effect('external_directory', '/tmp/*'), 'ask')
+        self.assertEqual(effect('edit', 'src/main.rs'), 'allow')
+        for path in ('/tmp/file', '../other/lib.rs'):
+            self.assertEqual(effect('edit', path), 'deny')
+        self.assertEqual(effect('subagent', 'explore'), 'deny')
+
+    def test_user_configuration_survives_setup(self):
+        self.write('.config/opencode/opencode.json', {
+            'mcp': {'servers': {'local': {'enabled': False}}},
+            'compaction': {'background': False, 'keep': {'custom': 1}},
+        })
+        self.write('.config/opencode/cli.json', {'session': {'permissions': 'prompt'}})
+        self.run_configuration()
+        cfg = self.read('.config/opencode/opencode.json')
+        self.assertIn('local', cfg['mcp']['servers'])
+        self.assertFalse(cfg['compaction']['background'])
+        self.assertEqual(cfg['compaction']['keep']['custom'], 1)
+        self.assertEqual(self.read('.config/opencode/cli.json')['session']['permissions'], 'prompt')
 
     def test_llama_server_sc117_configuration(self):
         llama_server = {

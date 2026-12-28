@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "default_agent": "local-ai",
   "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
   "small_model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
   "compaction": {
@@ -8,7 +9,7 @@
     "keep": {
       "tokens": 10000
     },
-    "background": false
+    "background": true
   },
   "agents": {
     "compaction": {

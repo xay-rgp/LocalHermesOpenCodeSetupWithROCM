@@ -3,17 +3,17 @@
 # Works from Bash or Fish: bash /path/to/setup.sh
 set -Eeuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=config.sh
-source "$SCRIPT_DIR/config.sh"
 
 MODE=install
 case "${1:-}" in
+  --agent-only) MODE=agent-only ;;
   --dry-run) MODE=dry-run ;;
   --configure-only) MODE=configure-only ;;
   --tune-only) MODE=tune-only ;;
   --help|-h)
-    echo 'Usage: bash setup.sh [--dry-run | --configure-only | --tune-only]'
+    echo 'Usage: bash setup.sh [--agent-only | --dry-run | --configure-only | --tune-only]'
     echo 'Edit config.sh to choose models, default model, context, and agent versions.'
+    echo '--agent-only: deploy only the local-ai OpenCode agent with backup on change.'
     echo '--dry-run: print the plan without modifying files or downloading anything.'
     echo '--configure-only: update agent YAML/JSON and shell PATH files; no installs or service changes.'
     echo '--tune-only: configure/restart existing Ollama, update Hermes, verify inference; no installs or downloads.'
@@ -22,6 +22,22 @@ case "${1:-}" in
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 [[ $# -le 1 ]] || { echo 'Only one option is supported.' >&2; exit 2; }
+
+verify_local_ai_agent() {
+  if ! cmp -s "$SCRIPT_DIR/opencode/agents/local-ai.md" "$HOME/.config/opencode/agents/local-ai.md"; then
+    echo 'Installed local-ai agent does not match the setup bundle.' >&2
+    return 1
+  fi
+  echo 'Verified local-ai matches the setup bundle.'
+}
+
+if [[ "$MODE" == agent-only ]]; then
+  /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --agent-only
+  verify_local_ai_agent
+  exit 0
+fi
+# shellcheck source=config.sh
+source "$SCRIPT_DIR/config.sh"
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 found=false
@@ -182,6 +198,7 @@ PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
+   Install and verify the bundled Rust coding agent at ~/.config/opencode/agents/local-ai.md.
    Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills (when npx is available).
    Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
    Add shell PATH entries for Bash and Fish; back up changed existing files.
@@ -257,6 +274,9 @@ configure_agents() {
     --context "$CONTEXT_LENGTH" --hermes-home "${HERMES_HOME:-$HOME/.hermes}" \
     --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]+"${AGENT_MODELS[@]}"}" \
     "${extra_args[@]}" "$@"
+  if [[ "${1:-}" != --check-only ]]; then
+    verify_local_ai_agent
+  fi
 }
 
 append_sampling_parameters() {
