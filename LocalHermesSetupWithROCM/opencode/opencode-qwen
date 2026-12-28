@@ -1,0 +1,32 @@
+#!/usr/bin/python -I
+"""Run a separate Qwen session without editing global OpenCode settings."""
+import json
+import os
+from pathlib import Path
+import sys
+
+import yaml
+
+
+def main():
+    if os.environ.get('OPENCODE_CONFIG_CONTENT'):
+        sys.exit('An inline OpenCode configuration is already active. Use a clean terminal.')
+    model = 'llama-cpp/qwen4-35b-a3b-abliterated'
+    source = Path.home() / '.config/opencode/agents/local-ai.md'
+    _, header, prompt = source.read_text().split('---\n', 2)
+    agent = yaml.safe_load(header)
+    # Inherit the current Rust workflow and permission policy, never the Muse pin.
+    agent.pop('name', None)
+    agent.update(model=model, description='Local Rust development with Qwen4',
+                 system=prompt.strip().replace('with Muse.', 'with Qwen4.'))
+    overlay = {
+        'model': model, 'default_agent': 'local-qwen',
+        'agents': {'local-qwen': agent, 'title': {'model': model},
+                   'compaction': {'model': model}},
+    }
+    os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps(overlay)
+    os.execvp('opencode', ['opencode', '--standalone', *sys.argv[1:]])
+
+
+if __name__ == '__main__':
+    main()

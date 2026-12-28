@@ -72,8 +72,67 @@ exit 1
         result = self.run_setup('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('power profile', result.stdout.lower())
+        self.assertIn('local-ai.md', result.stdout)
         self.assertFalse(list(self.home.iterdir()))
         self.assertEqual(self.calls(), '')
+
+    def test_agent_only_is_scoped_and_repeatable(self):
+        directory = self.home / '.config/opencode/agents'
+        directory.mkdir(parents=True)
+        agent = directory / 'local-ai.md'
+        agent.write_text('old')
+        config = directory.parent / 'opencode.json'
+        config.write_text('{}')
+        (self.repo / 'opencode/agents/reviewer.md').write_text('unmanaged')
+        for _ in range(2):
+            result = self.run_setup('--agent-only')
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
+        self.assertEqual(agent.read_bytes(), (self.repo / 'opencode/agents/local-ai.md').read_bytes())
+        backups = list(directory.glob('local-ai.md.backup-*'))
+        self.assertEqual([b.read_text() for b in backups], ['old'])
+        self.assertEqual(config.read_text(), '{}')
+        self.assertEqual({p for p in self.home.rglob('*') if p.is_file()}, {agent, config, *backups})
+        self.assertEqual(self.calls(), '')
+
+    def test_agent_only_rejects_invalid_bundle_before_writing(self):
+        source = self.repo / 'opencode/agents/local-ai.md'
+        original = source.read_text()
+        for bad in ('---\nmode: primary', original.replace('permissions:', 'permission:'),
+                    original.replace('subagent', 'task'), original.replace('llama-cpp/', 'other/')):
+            source.write_text(bad)
+            self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
+            self.assertFalse(list(self.home.iterdir()))
+
+    def test_agent_only_rejects_symlink_directory(self):
+        directory = self.home / '.config/opencode'
+        directory.mkdir(parents=True)
+        (directory / 'agents').symlink_to(self.root)
+        self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
+        self.assertFalse((self.root / 'local-ai.md').exists())
+
+    def test_qwen_session_routes_helpers_without_changing_muse(self):
+        result = self.run_setup('--configure-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = self.home / '.config/opencode/opencode.json'
+        original = path.read_bytes()
+        self.assertEqual(json.loads(original)['tool_output'], {'max_bytes': 16384, 'max_lines': 500})
+        self.stub('opencode', 'test "$1" = --standalone\nprintf "%s" "$OPENCODE_CONFIG_CONTENT"')
+        launcher = self.home / '.local/bin/opencode-qwen'
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT='')
+        run = subprocess.run([launcher], env=env, text=True, capture_output=True, check=True)
+        cfg = json.loads(run.stdout)
+        self.assertEqual(cfg['default_agent'], 'local-qwen')
+        self.assertEqual(cfg['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        for name in ('local-qwen', 'title', 'compaction'):
+            self.assertEqual(cfg['agents'][name]['model'], cfg['model'])
+        agent = cfg['agents']['local-qwen']
+        self.assertNotIn('Muse', agent['system'])
+        source = (self.home / '.config/opencode/agents/local-ai.md').read_text()
+        self.assertEqual(agent['permissions'], yaml.safe_load(source.split('---', 2)[1])['permissions'])
+        self.assertEqual(path.read_bytes(), original)
 
     def test_speed_profile_reduces_context_and_remains_local(self):
         self.env['PERFORMANCE_PROFILE'] = 'speed'
@@ -104,15 +163,44 @@ exit 1
         self.assertIn('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX must be a positive integer', result.stderr)
         self.assertFalse(list(self.home.iterdir()))
 
+    def test_router_tuning_dispatch_is_isolated(self):
+        (self.repo / 'tune_router.py').write_text("print('tuner invoked')\n")
+        result = self.run_setup('--optimize-router')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'tuner invoked')
+        self.assertFalse(list(self.home.iterdir()))
+        self.assertEqual(self.calls(), '')
+
+    def test_prompt_replay_presets(self):
+        result = self.run_setup('--configure-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
+        qwen, muse = text.split('[muse-glimmer-1.5-30b-abliterated]')
+        sizes = dict(line.split('=', 1) for line in (self.repo / 'config.sh').read_text().splitlines()
+                     if '_UBATCH_SIZE=' in line)
+        for preset, batch, depth, context in (
+                (qwen, sizes['LLAMA_SERVER_QWEN_UBATCH_SIZE'], 2, 32768),
+                (muse, sizes['LLAMA_SERVER_MUSE_UBATCH_SIZE'], 3, 65536)):
+            self.assertIn(f'ubatch-size = {batch}\n', preset)
+            self.assertIn(f'spec-draft-n-max = {depth}\n', preset)
+            self.assertIn(f'ctx-size = {context}\n', preset)
+            self.assertIn('parallel = 1\n', preset)
+        with (self.repo / 'config.sh').open('a') as config:
+            config.write('\nLLAMA_SERVER_QWEN_UBATCH_SIZE=0\n')
+        self.assertNotEqual(self.run_setup('--dry-run').returncode, 0)
+
     def test_configure_only_and_repeat(self):
         # Exercise a known context independently of the user's editable config.
         with (self.repo / 'config.sh').open('a') as config:
             config.write('\nCONTEXT_LENGTH=65536\n')
             config.write('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=4\n')
-            config.write('LLAMA_SERVER_MUSE_UBATCH_SIZE=256\n')
+            config.write('LLAMA_SERVER_QWEN_UBATCH_SIZE=1024\nLLAMA_SERVER_MUSE_UBATCH_SIZE=512\n')
         for _ in range(2):
             result = self.run_setup('--configure-only')
             self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         self.assertEqual(self.calls(), '')
         self.assertFalse(list(self.home.rglob('*.backup-*')))
         model = yaml.safe_load((self.home / '.hermes/config.yaml').read_text())['model']
@@ -132,7 +220,7 @@ exit 1
         self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset)
         self.assertIn('spec-type = draft-dflash', preset)
         self.assertIn('spec-draft-n-max = 4', preset)
-        self.assertIn('ubatch-size = 256', preset)
+        self.assertIn('ubatch-size = 512', preset)
         self.assertIn('ubatch-size = 1024', preset)
         subprocess.run(['bash', '-n', str(self.home / '.config/local-model-setup/path.sh')], check=True)
         if shutil.which('fish'):
@@ -143,6 +231,9 @@ exit 1
     def test_install_flow(self):
         result = self.run_setup()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         calls = self.calls()
         self.assertIn('pacman -Syu --needed', calls)
         self.assertIn('opencode', calls)
@@ -177,6 +268,9 @@ exit 1
         self.env['VERIFY_FAIL'] = '0'
         result = self.run_setup('--tune-only')
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Verified local-ai', result.stdout)
+        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
+                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
         self.assertNotIn('pacman', self.calls())
         self.assertNotIn('ollama pull', self.calls())
         self.assertNotIn('installer', self.calls())

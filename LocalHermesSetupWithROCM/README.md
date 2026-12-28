@@ -4,12 +4,15 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
-- **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=1024`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
+- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=128`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
+- **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, historically benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=512`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/muse-glimmer-1.5-30b-abliterated` default, small, and compaction-summary model (keeping the one-model router on Muse without evicting/reloading for small tasks), `llama-cpp/qwen4-35b-a3b-abliterated` secondary local model for Hermes, local `ollama` models, optional `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment; not used automatically), `compaction` (`buffer=8192`, `keep.tokens=10000`), context limit `65536`, no MCP servers enabled (`mcp.servers = {}`; Playwright removed to cut prompt overhead), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
+- **OpenCode:** `llama-cpp/muse-glimmer-1.5-30b-abliterated` default, small, and compaction-summary model (keeping the one-model router on Muse without evicting/reloading for small tasks), `llama-cpp/qwen4-35b-a3b-abliterated` secondary local model, local `ollama` models, optional `openuncensored` provider, background compaction (`buffer=8192`, `keep.tokens=10000`), Glimmer context limit `65536`, no MCP servers enabled, and the bundled `local-ai` Rust agent at `~/.config/opencode/agents/local-ai.md`.
+
+For agent updates alone, run `bash setup.sh --agent-only` from the directory containing the script. This validates and atomically installs only the bundled profile, backing up changed content. It leaves providers, Hermes and services alone. The shell scanner cannot guarantee filesystem isolation.
+
 
 ## Run from Bash or Fish
 
@@ -34,6 +37,7 @@ LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-I
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
 LLAMA_SERVER_IDLE_SECONDS=900
+LLAMA_SERVER_QWEN_UBATCH_SIZE=512
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
@@ -47,13 +51,13 @@ LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)"
 LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=3
-LLAMA_SERVER_MUSE_UBATCH_SIZE=512
+LLAMA_SERVER_MUSE_UBATCH_SIZE=128
 ```
 
 `configure.py` deploys the complete router stack:
 - `~/.config/llama-server/qwen4-preset.ini` — presets for:
-  - `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, benchmarked ~101 tok/s gen), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 1024`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
-  - `muse-glimmer-1.5-30b-abliterated` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 3`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 65536`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`; `LLAMA_SERVER_OPENCODE_DEFAULT` selects Glimmer as OpenCode's default (and small model, so the single-model router avoids swapping to Qwen4 for small tasks) while Hermes keeps Qwen4.
+  - `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, historically benchmarked ~101 tok/s gen), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
+  - `muse-glimmer-1.5-30b-abliterated` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 3`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 65536`, `ubatch-size = 128`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`; `LLAMA_SERVER_OPENCODE_DEFAULT` selects Glimmer as OpenCode's default (and small model, so the single-model router avoids swapping to Qwen4 for small tasks) while Hermes keeps Qwen4.
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 900s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
@@ -89,9 +93,9 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
 - **Best-fitting quant:** IQ3_XXS shard 1 (15.54 GB) + IQ4_NL n-gram/PLE table (11.52 GB) fits on the 16 GB card (~16.1–16.3 GB VRAM) and measured ~92–104 tok/s generation / ~1,600 tok/s warm prompt prefill (with the CPU tensor-override warning; `--load-mode none` is suggested by llama.cpp for that case but was not needed for this speed). The less-quantized IQ3_S shard 1 (16.61 GB) is too large to fit: with `fit = on` it is offloaded to CPU and runs ~20 tok/s. The older IQ2_S shard 1 (13.39 GB) + IQ4_NL table used ~14.2 GB VRAM and reached ~101 tok/s generation / ~1,500 tok/s warm prompt prefill; it remains under `~/models/qwen4-sc117-iq2s/` as fallback. The IQ4_NL table has higher relative RMSE than Q8_0 (per Unsloth model card), while IQ3_XXS has less quantization loss than IQ2_S.
 - **MTP draft depth:** `spec-draft-n-max = 2` was fastest; values 3 and 4 were slower (draft overhead outweighed extra accepted tokens).
 - **Muse Glimmer 1.5 30B Abliterated:** uses `mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF` i1-Q3_K_M (13.68 GB), an imatrix 3-bit quant of the same `mrfakename/Muse-Glimmer-1.5-30B-abliterated` BF16 weights, with the paired DFlash-2 drafter (1.88 GB) for ~15.6 GB total. Stepping down from INT4-Q4_K (15.69 GB) frees ~2 GB of VRAM for the drafter/KV cache; expect ~2x higher KL and lower top-1 token agreement (~92% vs ~95% class) versus 4-bit. DFlash fitting logs a benign `dflash requires ctx_other to be set` warning during load.
-- **Muse DFlash depth:** uncached 256-token A/B runs measured about 25.8 tok/s at depth 3 and 9.1 tok/s at depth 8; depth 2, 4, and 5 were also tested, with depth 3 fastest in these runs.
+- **Muse DFlash depth (historical):** uncached 256-token A/B runs measured about 25.8 tok/s at depth 3 and 9.1 tok/s at depth 8; depth 2, 4, and 5 were also tested, with depth 3 fastest in these runs.
 - **Context/cache/idle:** `ctx-size = 65536`, `cache-ram = 8192`, and `LLAMA_SERVER_IDLE_SECONDS = 900` reduce VRAM/host RAM pressure and avoid most 4–8 s cold model reloads while preserving auto-unload after 15 minutes idle.
-- **OpenCode prompt overhead & model swaps:** Playwright MCP is disabled (`mcp.servers = {}`), and compaction uses `buffer = 8192`, `keep.tokens = 10000` with context limit 65536. Keeping both OpenCode's default and small model on Muse avoids router evictions/reloads when OpenCode makes title/summary calls; previously the one-model router swapped between Muse and Qwen4 repeatedly, discarding the prompt cache and forcing large re-prefills. Local Muse handles small tasks and compaction summaries, avoiding automatic calls to hosted free models. Use the `qwen4-35b-a3b-abliterated` model explicitly in OpenCode when a task needs Qwen4's higher tok/s; the router then swaps once per change.
+- **OpenCode prompt overhead & model swaps:** Playwright MCP is disabled (`mcp.servers = {}`), and compaction uses `buffer = 8192`, `keep.tokens = 10000` with context limit 65536. Keeping both OpenCode's default and small model on Muse avoids router evictions/reloads when OpenCode makes title/summary calls; previously the one-model router swapped between Muse and Qwen4 repeatedly, discarding the prompt cache and forcing large re-prefills. Local Muse handles small tasks and compaction summaries, avoiding automatic calls to hosted free models. Switching the main model alone may leave helper calls on Muse. Use the Qwen launcher below. Keep comparisons separate from local-ai sessions.
 - **llama.cpp:** Vulkan build updated to `35af7e7` (includes the DFlash2 redundant-copy/repeat fix and token-aware Muse Glimmer parser).
 
 Set `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default. Set `LLAMA_SERVER_MUSE_MODEL=""` to keep the router but omit the secondary Muse Glimmer preset.
@@ -132,10 +136,11 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 - **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=32768`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
-  - `opencode.json`: default model `llama-cpp/muse-glimmer-1.5-30b-abliterated`, small and compaction-summary model `llama-cpp/qwen4-35b-a3b-abliterated`, compaction settings (`buffer=8192`, `keep.tokens=6000`), context limit `32768`, `llama-cpp`, `ollama`, and optional `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and MCP servers disabled (`mcp.servers = {}`; Playwright removed to reduce prompt/tool-schema overhead).
+  - `opencode.json` uses Muse for main, small and compaction requests (65,536 context). Qwen remains selectable (32,768). Fresh defaults enable background compaction with an 8,192 buffer, 10,000 retained tokens and no MCP servers. Existing compaction and MCP settings survive reruns.
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
   - `skills/`: deploys the 7 core bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change (`rust-development`, `python-development`, `bash-coding`, `game-development`, `debugging-mastery`, `software-architecture`, `performance-profiling`). Unused skills can be parked in `~/.config/opencode/skills-disabled/` to keep the prompt small.
+  - `agents/local-ai.md` installs the Muse Rust primary agent. It denies delegation and external absolute edit targets. Shell commands outside routine Git and Cargo patterns require approval. See [permission limits](/home/xay/local-ai-recipe/AGENT-CONFIG.md).
   - Upstream skills (`~/.agents/skills/`): installs the 8 core skills listed in `OPENCODE_SKILLS` via `npx skills add` (`obra/superpowers`: `brainstorming`, `writing-plans`, `executing-plans`, `verification-before-completion`; `mattpocock/skills`: `grill-me`; `vercel-labs/skills`: `find-skills`; `vercel-labs/agent-browser`: `agent-browser`; `anthropics/skills`: `frontend-design`), skipping any already installed. Unused upstream skills can be parked in `~/.agents/skills-disabled/`.
   - `service.json`, `AGENTS.md`, and `memories/` are never overwritten.
 - **Local `llama-server` router:** `~/.config/llama-server/qwen4-preset.ini` (Qwen4 and Muse Glimmer presets), `~/.local/bin/qwen4-llama-router`, `~/.config/systemd/user/qwen4-llama.service`, and `~/.config/fish/functions/qwen4.fish`.
@@ -194,3 +199,33 @@ Files:
 - **xay-rgp** — Repository author & maintainer
 - **Antigravity (Google DeepMind)** — OpenCode & `llama-server` setup integration, configuration deployment, and tests
 - **[Google Gemini](https://github.com/gemini-code-assist)** — AI development assistance and co-authorship
+
+## Rust session performance
+
+- Run `opencode` for the default Muse agent. Close it before using `~/.local/bin/opencode-qwen` for Qwen4. This standalone session copies the installed Rust permissions and selects Qwen for title and summary calls. Check the active model before coding. There is still only one llama.cpp router.
+- Setup supplies [tool output limits](https://opencode.ai/docs/config/) of 500 lines and 16 KiB to limit prompt growth, retaining user overrides. Large diagnostics may require narrower reads. Configure-only, tune-only and full setup install the launcher with the Qwen4 preset. Agent-only updates just the Markdown profile.
+- The idle watcher avoids autoloading during polling and defers unloads if slot telemetry fails. A running router picks up wrapper edits on its next start.
+- With clients idle, run `python benchmark_router.py` for Qwen then Muse on port 8080. Use `--model qwen` or `--model muse` to isolate one. The original `benchmark.py` targets Ollama. Compare fresh and reused prompts, first streamed text including reasoning, draft acceptance when reported, decode speed and wall time. No generated code executes. These are synthetic timing samples, separate from Rust correctness checks.
+
+### Prompt replay tuning
+
+The first host trial reduced median server time for shared prompts from 3.01 to 2.73 seconds on Qwen and from 6.95 to 6.59 seconds on Muse. Fresh times changed from 3.65 to 3.91 seconds and from 10.43 to 10.10 seconds respectively. These are three-sample server medians for the synthetic benchmark.
+
+With other inference clients closed, run `bash setup.sh --optimize-router` from the setup directory. It reloads the router, which may evict loaded models, then measures Qwen 512 versus 256 and Muse 256 versus 128. Each setting receives five fresh and five shared prompts after warmup. The script updates only microbatch values in config.sh and the installed preset, using timestamped backups. Keep config.sh backups private. Do not edit these files during tuning.
+
+The smaller size must process fewer shared tokens, cut median shared first response by at least 10%, avoid increasing shared wall time, limit fresh wall time growth to 5% and improve a mix of three shared requests per fresh request. This mix estimates an interactive coding session. It is a tuning preference, not a measured workload distribution. Cold starts are excluded. The larger setting wins ties. A failed trial normally restores that model's previous preset. If forcibly killed, compare both files and restore the corresponding backup before reloading.
+
+Use `python benchmark_router.py --trial` with clients idle to compare the selected settings to the original host baseline (1024 and 512). Negative latency changes indicate shorter times.
+
+### Host tuning result on 2026-12-27
+
+The router completed 48 requests including warmups. Median server times below exclude loading and use five samples per phase, each generating 256 tokens. The tuner saved Qwen 512 and Muse 128 in config.sh and the installed preset.
+
+| Model | Microbatch | Fresh total | Shared total | Shared prompt processing |
+|---|---:|---:|---:|---:|
+| Qwen | 512 | 3.792 s | 2.686 s | 397 ms |
+| Qwen | 256 | 4.059 s | 2.583 s | 265 ms |
+| Muse | 256 | 10.172 s | 6.639 s | 771 ms |
+| Muse | 128 | 8.913 s | 5.801 s | 351 ms |
+
+Qwen 256 exceeded the fresh latency regression limit. Muse 128 improved both phases. These synthetic results do not measure end-to-end Rust task completion.

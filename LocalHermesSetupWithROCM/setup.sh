@@ -3,17 +3,19 @@
 # Works from Bash or Fish: bash /path/to/setup.sh
 set -Eeuo pipefail
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-# shellcheck source=config.sh
-source "$SCRIPT_DIR/config.sh"
 
 MODE=install
 case "${1:-}" in
+  --optimize-router) MODE=optimize-router ;;
+  --agent-only) MODE=agent-only ;;
   --dry-run) MODE=dry-run ;;
   --configure-only) MODE=configure-only ;;
   --tune-only) MODE=tune-only ;;
   --help|-h)
-    echo 'Usage: bash setup.sh [--dry-run | --configure-only | --tune-only]'
+    echo 'Usage: bash setup.sh [--optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
     echo 'Edit config.sh to choose models, default model, context, and agent versions.'
+    echo '--optimize-router: benchmark both models on an idle router, reload presets and save winning sizes in config.sh and the installed preset.'
+    echo '--agent-only: deploy only the local-ai OpenCode agent with backup on change.'
     echo '--dry-run: print the plan without modifying files or downloading anything.'
     echo '--configure-only: update agent YAML/JSON and shell PATH files; no installs or service changes.'
     echo '--tune-only: configure/restart existing Ollama, update Hermes, verify inference; no installs or downloads.'
@@ -22,6 +24,25 @@ case "${1:-}" in
   *) echo "Unknown option: $1" >&2; exit 2 ;;
 esac
 [[ $# -le 1 ]] || { echo 'Only one option is supported.' >&2; exit 2; }
+
+verify_local_ai_agent() {
+  if ! cmp -s "$SCRIPT_DIR/opencode/agents/local-ai.md" "$HOME/.config/opencode/agents/local-ai.md"; then
+    echo 'Installed local-ai agent does not match the setup bundle.' >&2
+    return 1
+  fi
+  echo 'Verified local-ai matches the setup bundle.'
+}
+
+if [[ "$MODE" == optimize-router ]]; then
+  exec /usr/bin/python -B "$SCRIPT_DIR/tune_router.py"
+fi
+if [[ "$MODE" == agent-only ]]; then
+  /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --agent-only
+  verify_local_ai_agent
+  exit 0
+fi
+# shellcheck source=config.sh
+source "$SCRIPT_DIR/config.sh"
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 found=false
@@ -107,7 +128,11 @@ LLAMA_SERVER_MUSE_NAME="${LLAMA_SERVER_MUSE_NAME:-}"
 LLAMA_SERVER_MUSE_PATH="${LLAMA_SERVER_MUSE_PATH:-}"
 LLAMA_SERVER_MUSE_DRAFT_PATH="${LLAMA_SERVER_MUSE_DRAFT_PATH:-}"
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX="${LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX:-3}"
-LLAMA_SERVER_MUSE_UBATCH_SIZE="${LLAMA_SERVER_MUSE_UBATCH_SIZE:-512}"
+LLAMA_SERVER_QWEN_UBATCH_SIZE="${LLAMA_SERVER_QWEN_UBATCH_SIZE:-512}"
+LLAMA_SERVER_MUSE_UBATCH_SIZE="${LLAMA_SERVER_MUSE_UBATCH_SIZE:-256}"
+[[ "$LLAMA_SERVER_QWEN_UBATCH_SIZE" =~ ^[1-9][0-9]*$ ]] || {
+  echo 'LLAMA_SERVER_QWEN_UBATCH_SIZE must be a positive integer.' >&2; exit 2;
+}
 LLAMA_SERVER_MUSE_CONTEXT_LENGTH="${LLAMA_SERVER_MUSE_CONTEXT_LENGTH:-65536}"
 if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
   [[ "$LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX" =~ ^[1-9][0-9]*$ ]] || {
@@ -173,6 +198,7 @@ PLAN
     echo "   Configure local llama-server model $LLAMA_SERVER_MODEL at http://127.0.0.1:$LLAMA_SERVER_PORT/v1 (default=$LLAMA_SERVER_DEFAULT)."
   fi
   if [[ -n "$LLAMA_SERVER_MODEL" && -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+    echo "   Prompt microbatch sizes: Qwen $LLAMA_SERVER_QWEN_UBATCH_SIZE, Muse $LLAMA_SERVER_MUSE_UBATCH_SIZE."
     echo "   Add secondary llama-server preset $LLAMA_SERVER_MUSE_MODEL (DFlash auto-loaded, selectable in OpenCode)."
   fi
   if [[ -n "$LLAMA_SERVER_MODEL" && -n "${LLAMA_SERVER_OPENCODE_DEFAULT:-}" ]]; then
@@ -182,6 +208,8 @@ PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
+   Set default tool output limits (500 lines / 16 KiB) and install opencode-qwen for the Qwen4 preset.
+   Install and verify the bundled Rust coding agent at ~/.config/opencode/agents/local-ai.md.
    Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills (when npx is available).
    Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
    Add shell PATH entries for Bash and Fish; back up changed existing files.
@@ -230,6 +258,7 @@ configure_agents() {
                  --llama-server-model-name "$LLAMA_SERVER_MODEL_NAME"
                  --llama-server-model-path "$LLAMA_SERVER_MODEL_PATH"
                  --llama-server-url "http://127.0.0.1:$LLAMA_SERVER_PORT/v1"
+                 --llama-server-qwen-ubatch-size "$LLAMA_SERVER_QWEN_UBATCH_SIZE"
                  --llama-server-port "$LLAMA_SERVER_PORT"
                  --llama-server-api-key "$LLAMA_SERVER_API_KEY"
                  --llama-server-idle-seconds "$LLAMA_SERVER_IDLE_SECONDS"
@@ -257,6 +286,9 @@ configure_agents() {
     --context "$CONTEXT_LENGTH" --hermes-home "${HERMES_HOME:-$HOME/.hermes}" \
     --discover-installed --default "$ACTIVE_MODEL" --models "${AGENT_MODELS[@]+"${AGENT_MODELS[@]}"}" \
     "${extra_args[@]}" "$@"
+  if [[ "${1:-}" != --check-only ]]; then
+    verify_local_ai_agent
+  fi
 }
 
 append_sampling_parameters() {

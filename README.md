@@ -4,11 +4,14 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **Primary default model (Hermes & OpenCode):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router (Vulkan `RADV GFX1200`, ~90–100 tok/s gen / ~1,100 tok/s prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=40960`, `ubatch-size=1024`, `cache-ram=16384`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 300s idle).
+- **Hermes default model:** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, 32K context, `q4_0` KV cache, MTP draft, one loaded model).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
-- **Ollama ROCm tuning:** `CONTEXT_LENGTH=40960`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
+- **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/qwen4-35b-a3b-abliterated` default model, `opencode/deepseek-v4.1-flash-free` small model, local `ollama` models, `openuncensored` provider (reads `OPENUNCENSORED_API_KEY` from environment), `compaction` (background summaries disabled, `buffer=8192`, `keep.tokens=10000`, Muse used for compaction), context limit `40960`, `mcp` limited to the `playwright` server (`freefall` disabled), `cli.json` (`system` theme, `animations: true`, `session.sidebar: hide`, `@rashidrazak/opencode-status-line`), 7 core bundled `opencode/skills/`, and 8 upstream `OPENCODE_SKILLS` installed via `npx skills`.
+- **OpenCode:** `llama-cpp/muse-glimmer-1.5-30b-abliterated` default/small/compaction model, with Qwen4 also selectable, 65K Glimmer context, background compaction, no MCP servers, 7 core bundled skills, and 8 upstream skills. The personalized `local-ai` Rust agent is installed from `opencode/agents/local-ai.md` to `~/.config/opencode/agents/local-ai.md` and is selectable in OpenCode. Its setup and behavior are documented in `/home/xay/local-ai-recipe/`.
+
+For agent updates alone, run `bash setup.sh --agent-only` from the directory containing the script. This validates and atomically installs only the bundled profile, backing up changed content. It leaves providers, Hermes and services alone. The shell scanner cannot guarantee filesystem isolation.
+
 
 ## Run from Bash or Fish
 
@@ -28,10 +31,11 @@ Open a fresh terminal afterward. Start Hermes in your project directory with `he
 ```bash
 LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
 LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
-LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
+LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
-LLAMA_SERVER_IDLE_SECONDS=300
+LLAMA_SERVER_IDLE_SECONDS=900
+LLAMA_SERVER_QWEN_UBATCH_SIZE=512
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
@@ -39,8 +43,8 @@ LLAMA_SERVER_DEFAULT=1
 ```
 
 `configure.py` deploys the complete router stack:
-- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 40960`, `ubatch-size = 1024`, `cache-ram = 16384`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
-- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 300s idle).
+- `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, historically ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
+- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 900s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
 
@@ -48,7 +52,7 @@ LLAMA_SERVER_DEFAULT=1
 
 To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machine:
 
-1. **Build `llama.cpp` with Vulkan** (fastest on RDNA 4 / `gfx1200`: ~100 tok/s vs. ~78 tok/s on ROCm) and symlink `llama-server` to `~/.local/bin/llama-server`:
+1. **Build `llama.cpp` with Vulkan** (fastest on RDNA 4 / `gfx1200`: historically ~100 tok/s vs. ~78 tok/s on ROCm) and symlink `llama-server` to `~/.local/bin/llama-server`:
    ```sh
    sudo pacman -S --needed cmake ninja shaderc vulkan-headers spirv-headers vulkan-radeon
    git clone https://github.com/ggml-org/llama.cpp.git ~/src/llama.cpp
@@ -60,10 +64,7 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
    mkdir -p ~/.local/bin
    ln -sf ~/src/llama.cpp/build-vulkan/bin/llama-server ~/.local/bin/llama-server
    ```
-2. **Place the SC117 split GGUF** in `~/models/qwen4-sc117/`:
-   - `~/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf`
-   - `~/models/qwen4-sc117/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf`
-   - Symlink `~/models/qwen4-sc117/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00002-of-00002.gguf -> ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf`
+2. Use the [current model file instructions](LocalHermesSetupWithROCM/README.md) for Qwen SC117 IQ3_XXS with IQ4_NL and Muse i1-Q3_K_M with DFlash depth 3. The router serves one model at a time.
 3. Run `bash setup.sh` (or `systemctl --user enable --now qwen4-llama.service` after placing the files).
 
 Set `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default.
@@ -76,7 +77,7 @@ Edit **config.sh**, the only file needed for ordinary changes:
 MODELS=()
 LOCAL_GGUF_MODELS=()
 DEFAULT_MODEL=""
-CONTEXT_LENGTH=40960
+CONTEXT_LENGTH=32768
 KV_CACHE_TYPE="q4_0"
 ```
 
@@ -101,13 +102,14 @@ bash /home/xay/LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM/setup.s
 ## What changes
 
 - **System packages:** `ollama`, `ollama-rocm`, `opencode`, `git`, `curl`, `tar`, `python`, `python-yaml`, `ttf-jetbrains-mono-nerd`, `noto-fonts`, `noto-fonts-emoji`.
-- **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=40960`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
+- **`/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf`:** disables Vulkan to choose ROCm, pins `ROCR_VISIBLE_DEVICES` to `ROCM_GPU_UUID`, sets loopback binding, `OLLAMA_CONTEXT_LENGTH=32768`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KV_CACHE_TYPE=q4_0`, and `OLLAMA_KEEP_ALIVE=30m`.
 - **Hermes Agent:** installed to `~/.local/bin/hermes`; `~/.hermes/config.yaml` configured with `qwen4-35b-a3b-abliterated` (default), `Local llama.cpp` and `Local Ollama` custom providers, `white` skin (`~/.hermes/skins/white.yaml`), and memory/continuity (`SOUL.md`, `memories/USER.md`, `memories/MEMORY.md`).
 - **OpenCode (`~/.config/opencode/`):**
-  - `opencode.json`: default model `llama-cpp/qwen4-35b-a3b-abliterated`, small model `opencode/deepseek-v4.1-flash-free`, compaction settings (background summaries disabled, `buffer=8192`, `keep.tokens=10000`, Muse used for compaction), context limit `40960`, `llama-cpp`, `ollama`, and `openuncensored` (`{env:OPENUNCENSORED_API_KEY}`) providers, and only the `playwright` MCP server (`freefall` disabled).
+  - `opencode.json` uses Muse for main, small and compaction requests (65,536 context). Qwen remains selectable (32,768). Fresh defaults enable background compaction with an 8,192 buffer, 10,000 retained tokens and no MCP servers. Existing compaction and MCP settings survive reruns.
   - Interactive prompt: during `install` and `--configure-only`, `setup.sh` asks whether to add/update `OPENUNCENSORED_API_KEY` (with hidden input) and saves it to `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` (mode `0600`).
   - `cli.json`: `system` theme, `animations: true`, `session.sidebar: hide`, and `@rashidrazak/opencode-status-line` plugin (preserving extra user plugins and unrelated keys).
   - `skills/`: deploys the 7 core bundled OpenCode skills atomically to `~/.config/opencode/skills/` with backups on change (`rust-development`, `python-development`, `bash-coding`, `game-development`, `debugging-mastery`, `software-architecture`, `performance-profiling`). Unused skills can be parked in `~/.config/opencode/skills-disabled/` to keep the prompt small.
+  - `agents/local-ai.md` installs the Muse Rust primary agent. It denies delegation and external absolute edit targets. Shell commands outside routine Git and Cargo patterns require approval. See [permission limits](/home/xay/local-ai-recipe/AGENT-CONFIG.md).
   - Upstream skills (`~/.agents/skills/`): installs the 8 core skills listed in `OPENCODE_SKILLS` via `npx skills add` (`obra/superpowers`: `brainstorming`, `writing-plans`, `executing-plans`, `verification-before-completion`; `mattpocock/skills`: `grill-me`; `vercel-labs/skills`: `find-skills`; `vercel-labs/agent-browser`: `agent-browser`; `anthropics/skills`: `frontend-design`), skipping any already installed. Unused upstream skills can be parked in `~/.agents/skills-disabled/`.
   - `service.json`, `AGENTS.md`, and `memories/` are never overwritten.
 - **Local `llama-server` router:** `~/.config/llama-server/qwen4-preset.ini`, `~/.local/bin/qwen4-llama-router`, `~/.config/systemd/user/qwen4-llama.service`, and `~/.config/fish/functions/qwen4.fish`.
@@ -142,7 +144,7 @@ bash setup.sh --dry-run
 Benchmark Ollama decoding speed on an idle machine:
 
 ```sh
-python benchmark.py --model MODEL_NAME --context 40960 --output bench.json
+python benchmark.py --model MODEL_NAME --context 32768 --output bench.json
 ```
 
 Files:
@@ -166,3 +168,13 @@ Files:
 - **xay-rgp** — Repository author & maintainer
 - **Antigravity (Google DeepMind)** — OpenCode & `llama-server` setup integration, configuration deployment, and tests
 - **[Google Gemini](https://github.com/gemini-code-assist)** — AI development assistance and co-authorship
+
+### Prompt replay tuning
+
+The first host trial reduced median server time for shared prompts from 3.01 to 2.73 seconds on Qwen and from 6.95 to 6.59 seconds on Muse. Fresh times changed from 3.65 to 3.91 seconds and from 10.43 to 10.10 seconds respectively. These are three-sample server medians for the synthetic benchmark.
+
+With other inference clients closed, run `bash setup.sh --optimize-router` from the setup directory. It reloads the router, which may evict loaded models, then measures Qwen 512 versus 256 and Muse 256 versus 128. Each setting receives five fresh and five shared prompts after warmup. The script updates only microbatch values in config.sh and the installed preset, using timestamped backups. Keep config.sh backups private. Do not edit these files during tuning.
+
+The smaller size must process fewer shared tokens, cut median shared first response by at least 10%, avoid increasing shared wall time, limit fresh wall time growth to 5% and improve a mix of three shared requests per fresh request. This mix estimates an interactive coding session. It is a tuning preference, not a measured workload distribution. Cold starts are excluded. The larger setting wins ties. A failed trial normally restores that model's previous preset. If forcibly killed, compare both files and restore the corresponding backup before reloading.
+
+Use `python benchmark_router.py --trial` with clients idle to compare the selected settings to the original host baseline (1024 and 512). Negative latency changes indicate shorter times.

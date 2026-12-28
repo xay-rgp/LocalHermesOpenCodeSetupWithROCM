@@ -84,8 +84,47 @@ def memory_files(hermes_home, memory):
     return pending
 
 
+def local_ai_agent(home):
+    """Validate only the managed V2 profile. Never install neighboring files."""
+    source = Path(__file__).resolve().parent / 'opencode/agents/local-ai.md'
+    destination = home / '.config/opencode/agents/local-ai.md'
+    for path in (source, source.parent, destination, destination.parent, destination.parent.parent):
+        if path.is_symlink():
+            raise ValueError(f'Refusing symlink in OpenCode agent path {path}')
+    text = source.read_text(encoding='utf-8')
+    header, marker, prompt = text.removeprefix('---\n').partition('\n---\n')
+    if not text.startswith('---\n') or not marker or not prompt.strip():
+        raise ValueError(f'{source}: expected YAML frontmatter and a prompt')
+    agent = yaml.safe_load(header)
+    if (not isinstance(agent, dict) or agent.get('mode') != 'primary'
+            or agent.get('model') != 'llama-cpp/muse-glimmer-1.5-30b-abliterated'
+            or agent.get('name', 'local-ai') != 'local-ai'):
+        raise ValueError(f'{source}: expected the local-ai Muse primary agent')
+    rules = agent.get('permissions')
+    actions = {'read', 'glob', 'grep', 'edit', 'shell', 'skill', 'websearch',
+               'webfetch', 'external_directory', 'subagent'}
+    if not isinstance(rules, list) or any(
+        not isinstance(rule, dict) or rule.get('action') not in actions
+        or not isinstance(rule.get('resource'), str) or not rule['resource'].strip()
+        or rule.get('effect') not in ('allow', 'deny', 'ask') for rule in rules
+    ):
+        raise ValueError(f'{source}: invalid local-ai permission rules')
+    if [r for r in rules if r['action'] == 'subagent'] != [
+            {'action': 'subagent', 'resource': '*', 'effect': 'deny'}]:
+        raise ValueError(f'{source}: local-ai must deny delegation')
+    return destination, text
+
+
+def merge_defaults(config, defaults):
+    for key, value in defaults.items():
+        if key not in config:
+            config[key] = value
+        elif isinstance(value, dict) and isinstance(config[key], dict):
+            merge_defaults(config[key], value)
+
+
 def opencode_files(home, ordered_models, context, llama_server=None):
-    """Prepare OpenCode config, CLI theme/plugins, and bundled skills without touching secrets or memories."""
+    """Prepare OpenCode config, agents, CLI theme/plugins, and skills without touching secrets or memories."""
     template_dir = Path(__file__).resolve().parent / 'opencode'
     opencode_dir = home / '.config/opencode'
     pending = {}
@@ -93,7 +132,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     oc_path = opencode_dir / 'opencode.json'
     oc_template = read_json(template_dir / 'opencode.json')
     oc_cfg = read_json(oc_path)
-    for key in ('$schema', 'model', 'small_model', 'compaction', 'mcp'):
+    merge_defaults(oc_cfg, {k: oc_template[k] for k in ('compaction', 'mcp', 'tool_output') if k in oc_template})
+    for key in ('$schema', 'model', 'small_model', 'default_agent'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
     template_agents = oc_template.get('agents', {})
@@ -218,7 +258,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     cli_path = opencode_dir / 'cli.json'
     cli_template = read_json(template_dir / 'cli.json')
     cli_cfg = read_json(cli_path)
-    for key in ('$schema', 'theme', 'animations', 'session'):
+    merge_defaults(cli_cfg, {'session': cli_template.get('session', {})})
+    for key in ('$schema', 'theme', 'animations'):
         if key in cli_template:
             cli_cfg[key] = cli_template[key]
     existing_plugins = cli_cfg.get('plugins', [])
@@ -235,6 +276,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
                 rel = src.relative_to(skills_src)
                 pending[opencode_dir / 'skills' / rel] = src.read_text(encoding='utf-8')
 
+    path, text = local_ai_agent(home)
+    pending[path] = text
     return pending
 
 
@@ -375,12 +418,19 @@ esac
         llama_kv_cache = llama_server.get('kv_cache_type', 'q4_0')
         llama_device = llama_server.get('device', '').strip()
         gpu_uuid = llama_server.get('gpu_uuid', '')
+        if llama_model == 'qwen4-35b-a3b-abliterated':
+            launcher = home / '.local/bin/opencode-qwen'
+            pending[launcher] = (Path(__file__).resolve().parent / 'opencode/opencode-qwen').read_text()
+            executable_paths.add(launcher)
         preset_path = home / '.config/llama-server/qwen4-preset.ini'
         router_path = home / '.local/bin/qwen4-llama-router'
         service_path = home / '.config/systemd/user/qwen4-llama.service'
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
         device_line = f'device = {llama_device}\n' if llama_device else ''
+        qwen_ubatch = llama_server.get('ubatch_size', 512)
+        if type(qwen_ubatch) is not int or qwen_ubatch < 1:
+            raise ValueError('Qwen ubatch_size must be a positive integer')
         preset_blocks = [
             f'[{llama_model}]\n'
             f'model = {llama_server["model_path"]}\n'
@@ -391,7 +441,7 @@ esac
             f'cache-type-k = {llama_kv_cache}\n'
             f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
-            'ubatch-size = 1024\n'
+            f'ubatch-size = {qwen_ubatch}\n'
             'cache-ram = 8192\n'
             'parallel = 1\n'
             'threads = 8\n'
@@ -410,7 +460,7 @@ esac
                 continue
             extra_model = extra['model']
             spec_draft_n_max = extra.get('spec_draft_n_max', 3)
-            ubatch_size = extra.get('ubatch_size', 512)
+            ubatch_size = extra.get('ubatch_size', 256)
             if not isinstance(spec_draft_n_max, int) or spec_draft_n_max < 1:
                 raise ValueError(f'{extra_model}: spec_draft_n_max must be a positive integer')
             if not isinstance(ubatch_size, int) or ubatch_size < 1:
@@ -475,6 +525,8 @@ esac
             '        try:\n'
             '            models_resp = http_json("/models")\n'
             '        except Exception:\n'
+            '            last_activity.clear()\n'
+            '            last_tokens.clear()\n'
             '            continue\n'
             '        now = time.monotonic()\n'
             '        for entry in models_resp.get("data", []):\n'
@@ -487,19 +539,20 @@ esac
             '                last_tokens.pop(name, None)\n'
             '                continue\n'
             '            # Check slot activity and token counters via /slots on the loaded model\n'
-            '            busy = False\n'
-            '            token_sig = None\n'
             '            try:\n'
-            '                slots = http_json(f"/slots?model={urllib.request.quote(name)}", timeout=3)\n'
-            '                if isinstance(slots, list):\n'
-            '                    busy = any(s.get("is_processing") for s in slots)\n'
-            '                    token_sig = tuple((s.get("id"), s.get("id_task"), s.get("next_token")) for s in slots)\n'
+            '                slots = http_json(f"/slots?model={urllib.request.quote(name)}&autoload=false", timeout=3)\n'
+            '                if not isinstance(slots, list) or not slots:\n'
+            '                    last_activity[name] = now\n'
+            '                    continue\n'
+            '                busy = any(s.get("is_processing") is not False for s in slots)\n'
+            '                token_sig = tuple((s.get("id"), s.get("id_task"), s.get("next_token")) for s in slots)\n'
             '            except Exception:\n'
-            '                pass\n'
-            '            if name not in last_activity or busy or (token_sig is not None and token_sig != last_tokens.get(name)):\n'
+            '                # Unknown activity must never trigger eviction.\n'
             '                last_activity[name] = now\n'
-            '                if token_sig is not None:\n'
-            '                    last_tokens[name] = token_sig\n'
+            '                continue\n'
+            '            if name not in last_activity or busy or token_sig != last_tokens.get(name):\n'
+            '                last_activity[name] = now\n'
+            '                last_tokens[name] = token_sig\n'
             '            elif now - last_activity[name] >= IDLE_SECONDS:\n'
             '                try:\n'
             '                    print(f"[qwen4-llama-router] Unloading idle model \'{name}\' after {IDLE_SECONDS}s", flush=True)\n'
@@ -658,12 +711,19 @@ def main():
     parser.add_argument('--llama-server-muse-path', default='')
     parser.add_argument('--llama-server-muse-draft-path', default='')
     parser.add_argument('--llama-server-muse-spec-draft-n-max', type=int, default=3)
-    parser.add_argument('--llama-server-muse-ubatch-size', type=int, default=512)
+    parser.add_argument('--llama-server-qwen-ubatch-size', type=int, default=512)
+    parser.add_argument('--llama-server-muse-ubatch-size', type=int, default=256)
     parser.add_argument('--llama-server-muse-context', type=int, default=65536)
     parser.add_argument('--llama-server-opencode-default', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
+    parser.add_argument('--agent-only', action='store_true')
     args = parser.parse_args()
+    if args.agent_only:
+        path, text = local_ai_agent(args.home)
+        if not args.check_only:
+            save(path, text)
+        return
     if args.discover_installed:
         args.models = list(dict.fromkeys(args.models + installed_models()))
     llama_server = None
@@ -676,6 +736,7 @@ def main():
             'port': args.llama_server_port,
             'api_key': args.llama_server_api_key,
             'idle_seconds': args.llama_server_idle_seconds,
+            'ubatch_size': args.llama_server_qwen_ubatch_size,
             'fit_target_mib': args.llama_server_fit_target,
             'kv_cache_type': args.llama_server_kv_cache,
             'device': args.llama_server_device,
