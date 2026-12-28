@@ -132,7 +132,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     oc_path = opencode_dir / 'opencode.json'
     oc_template = read_json(template_dir / 'opencode.json')
     oc_cfg = read_json(oc_path)
-    merge_defaults(oc_cfg, {k: oc_template[k] for k in ('compaction', 'mcp') if k in oc_template})
+    merge_defaults(oc_cfg, {k: oc_template[k] for k in ('compaction', 'mcp', 'tool_output') if k in oc_template})
     for key in ('$schema', 'model', 'small_model', 'default_agent'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
@@ -418,6 +418,10 @@ esac
         llama_kv_cache = llama_server.get('kv_cache_type', 'q4_0')
         llama_device = llama_server.get('device', '').strip()
         gpu_uuid = llama_server.get('gpu_uuid', '')
+        if llama_model == 'qwen4-35b-a3b-abliterated':
+            launcher = home / '.local/bin/opencode-qwen'
+            pending[launcher] = (Path(__file__).resolve().parent / 'opencode/opencode-qwen').read_text()
+            executable_paths.add(launcher)
         preset_path = home / '.config/llama-server/qwen4-preset.ini'
         router_path = home / '.local/bin/qwen4-llama-router'
         service_path = home / '.config/systemd/user/qwen4-llama.service'
@@ -518,6 +522,8 @@ esac
             '        try:\n'
             '            models_resp = http_json("/models")\n'
             '        except Exception:\n'
+            '            last_activity.clear()\n'
+            '            last_tokens.clear()\n'
             '            continue\n'
             '        now = time.monotonic()\n'
             '        for entry in models_resp.get("data", []):\n'
@@ -530,19 +536,20 @@ esac
             '                last_tokens.pop(name, None)\n'
             '                continue\n'
             '            # Check slot activity and token counters via /slots on the loaded model\n'
-            '            busy = False\n'
-            '            token_sig = None\n'
             '            try:\n'
-            '                slots = http_json(f"/slots?model={urllib.request.quote(name)}", timeout=3)\n'
-            '                if isinstance(slots, list):\n'
-            '                    busy = any(s.get("is_processing") for s in slots)\n'
-            '                    token_sig = tuple((s.get("id"), s.get("id_task"), s.get("next_token")) for s in slots)\n'
+            '                slots = http_json(f"/slots?model={urllib.request.quote(name)}&autoload=false", timeout=3)\n'
+            '                if not isinstance(slots, list) or not slots:\n'
+            '                    last_activity[name] = now\n'
+            '                    continue\n'
+            '                busy = any(s.get("is_processing") is not False for s in slots)\n'
+            '                token_sig = tuple((s.get("id"), s.get("id_task"), s.get("next_token")) for s in slots)\n'
             '            except Exception:\n'
-            '                pass\n'
-            '            if name not in last_activity or busy or (token_sig is not None and token_sig != last_tokens.get(name)):\n'
+            '                # Unknown activity must never trigger eviction.\n'
             '                last_activity[name] = now\n'
-            '                if token_sig is not None:\n'
-            '                    last_tokens[name] = token_sig\n'
+            '                continue\n'
+            '            if name not in last_activity or busy or token_sig != last_tokens.get(name):\n'
+            '                last_activity[name] = now\n'
+            '                last_tokens[name] = token_sig\n'
             '            elif now - last_activity[name] >= IDLE_SECONDS:\n'
             '                try:\n'
             '                    print(f"[qwen4-llama-router] Unloading idle model \'{name}\' after {IDLE_SECONDS}s", flush=True)\n'

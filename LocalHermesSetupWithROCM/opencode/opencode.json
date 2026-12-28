@@ -3,6 +3,10 @@
   "default_agent": "local-ai",
   "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
   "small_model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
+  "tool_output": {
+    "max_lines": 500,
+    "max_bytes": 16384
+  },
   "compaction": {
     "auto": true,
     "buffer": 8192,

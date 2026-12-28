@@ -113,6 +113,27 @@ exit 1
         self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
         self.assertFalse((self.root / 'local-ai.md').exists())
 
+    def test_qwen_session_routes_helpers_without_changing_muse(self):
+        result = self.run_setup('--configure-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = self.home / '.config/opencode/opencode.json'
+        original = path.read_bytes()
+        self.assertEqual(json.loads(original)['tool_output'], {'max_bytes': 16384, 'max_lines': 500})
+        self.stub('opencode', 'test "$1" = --standalone\nprintf "%s" "$OPENCODE_CONFIG_CONTENT"')
+        launcher = self.home / '.local/bin/opencode-qwen'
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT='')
+        run = subprocess.run([launcher], env=env, text=True, capture_output=True, check=True)
+        cfg = json.loads(run.stdout)
+        self.assertEqual(cfg['default_agent'], 'local-qwen')
+        self.assertEqual(cfg['model'], 'llama-cpp/qwen4-35b-a3b-abliterated')
+        for name in ('local-qwen', 'title', 'compaction'):
+            self.assertEqual(cfg['agents'][name]['model'], cfg['model'])
+        agent = cfg['agents']['local-qwen']
+        self.assertNotIn('Muse', agent['system'])
+        source = (self.home / '.config/opencode/agents/local-ai.md').read_text()
+        self.assertEqual(agent['permissions'], yaml.safe_load(source.split('---', 2)[1])['permissions'])
+        self.assertEqual(path.read_bytes(), original)
+
     def test_speed_profile_reduces_context_and_remains_local(self):
         self.env['PERFORMANCE_PROFILE'] = 'speed'
         result = self.run_setup('--dry-run')

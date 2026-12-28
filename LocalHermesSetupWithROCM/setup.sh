@@ -198,6 +198,7 @@ PLAN
    Install and activate the Hermes white theme, including both ASCII graphics.
    Enable Hermes persistent memory and past-conversation recall; preserve existing notes.
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
+   Set default tool output limits (500 lines / 16 KiB) and install opencode-qwen for the Qwen4 preset.
    Install and verify the bundled Rust coding agent at ~/.config/opencode/agents/local-ai.md.
    Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills (when npx is available).
    Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
