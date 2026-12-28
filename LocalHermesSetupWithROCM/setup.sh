@@ -6,13 +6,15 @@ SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 MODE=install
 case "${1:-}" in
+  --optimize-router) MODE=optimize-router ;;
   --agent-only) MODE=agent-only ;;
   --dry-run) MODE=dry-run ;;
   --configure-only) MODE=configure-only ;;
   --tune-only) MODE=tune-only ;;
   --help|-h)
-    echo 'Usage: bash setup.sh [--agent-only | --dry-run | --configure-only | --tune-only]'
+    echo 'Usage: bash setup.sh [--optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
     echo 'Edit config.sh to choose models, default model, context, and agent versions.'
+    echo '--optimize-router: benchmark both models on an idle router, reload presets and save winning sizes in config.sh and the installed preset.'
     echo '--agent-only: deploy only the local-ai OpenCode agent with backup on change.'
     echo '--dry-run: print the plan without modifying files or downloading anything.'
     echo '--configure-only: update agent YAML/JSON and shell PATH files; no installs or service changes.'
@@ -31,6 +33,9 @@ verify_local_ai_agent() {
   echo 'Verified local-ai matches the setup bundle.'
 }
 
+if [[ "$MODE" == optimize-router ]]; then
+  exec /usr/bin/python -B "$SCRIPT_DIR/tune_router.py"
+fi
 if [[ "$MODE" == agent-only ]]; then
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --agent-only
   verify_local_ai_agent
@@ -123,7 +128,11 @@ LLAMA_SERVER_MUSE_NAME="${LLAMA_SERVER_MUSE_NAME:-}"
 LLAMA_SERVER_MUSE_PATH="${LLAMA_SERVER_MUSE_PATH:-}"
 LLAMA_SERVER_MUSE_DRAFT_PATH="${LLAMA_SERVER_MUSE_DRAFT_PATH:-}"
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX="${LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX:-3}"
-LLAMA_SERVER_MUSE_UBATCH_SIZE="${LLAMA_SERVER_MUSE_UBATCH_SIZE:-512}"
+LLAMA_SERVER_QWEN_UBATCH_SIZE="${LLAMA_SERVER_QWEN_UBATCH_SIZE:-512}"
+LLAMA_SERVER_MUSE_UBATCH_SIZE="${LLAMA_SERVER_MUSE_UBATCH_SIZE:-256}"
+[[ "$LLAMA_SERVER_QWEN_UBATCH_SIZE" =~ ^[1-9][0-9]*$ ]] || {
+  echo 'LLAMA_SERVER_QWEN_UBATCH_SIZE must be a positive integer.' >&2; exit 2;
+}
 LLAMA_SERVER_MUSE_CONTEXT_LENGTH="${LLAMA_SERVER_MUSE_CONTEXT_LENGTH:-65536}"
 if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
   [[ "$LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX" =~ ^[1-9][0-9]*$ ]] || {
@@ -189,6 +198,7 @@ PLAN
     echo "   Configure local llama-server model $LLAMA_SERVER_MODEL at http://127.0.0.1:$LLAMA_SERVER_PORT/v1 (default=$LLAMA_SERVER_DEFAULT)."
   fi
   if [[ -n "$LLAMA_SERVER_MODEL" && -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+    echo "   Prompt microbatch sizes: Qwen $LLAMA_SERVER_QWEN_UBATCH_SIZE, Muse $LLAMA_SERVER_MUSE_UBATCH_SIZE."
     echo "   Add secondary llama-server preset $LLAMA_SERVER_MUSE_MODEL (DFlash auto-loaded, selectable in OpenCode)."
   fi
   if [[ -n "$LLAMA_SERVER_MODEL" && -n "${LLAMA_SERVER_OPENCODE_DEFAULT:-}" ]]; then
@@ -248,6 +258,7 @@ configure_agents() {
                  --llama-server-model-name "$LLAMA_SERVER_MODEL_NAME"
                  --llama-server-model-path "$LLAMA_SERVER_MODEL_PATH"
                  --llama-server-url "http://127.0.0.1:$LLAMA_SERVER_PORT/v1"
+                 --llama-server-qwen-ubatch-size "$LLAMA_SERVER_QWEN_UBATCH_SIZE"
                  --llama-server-port "$LLAMA_SERVER_PORT"
                  --llama-server-api-key "$LLAMA_SERVER_API_KEY"
                  --llama-server-idle-seconds "$LLAMA_SERVER_IDLE_SECONDS"

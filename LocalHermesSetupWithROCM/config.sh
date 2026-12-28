@@ -53,6 +53,8 @@ LLAMA_SERVER_MODEL="qwen4-35b-a3b-abliterated"
 LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
 LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
 # Shard 2 is a stamped IQ4_NL PLE/engram table (11.52 GB) symlinked beside shard 1.
+# Smaller microbatches trial shorter prompt replay. Prior Qwen/Muse values: 1024/512.
+LLAMA_SERVER_QWEN_UBATCH_SIZE=512
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
 LLAMA_SERVER_IDLE_SECONDS=900
@@ -73,9 +75,9 @@ LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)"
 LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_CONTEXT_LENGTH=65536
-# Benchmarked DFlash depth and prompt microbatch for this model/hardware.
+# Keep measured DFlash depth fixed during the replay trial.
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=3
-LLAMA_SERVER_MUSE_UBATCH_SIZE=512
+LLAMA_SERVER_MUSE_UBATCH_SIZE=128
 
 # Upstream OpenCode skills installed globally (~/.agents/skills) via `npx skills add`.
 # Format: "owner/repo|skill1,skill2,..." (trimmed to core high-impact skills to minimize prompt bloat).

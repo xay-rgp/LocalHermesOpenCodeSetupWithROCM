@@ -4,8 +4,8 @@ Installs and configures Ollama with ROCm, local `llama-server` (router mode with
 
 ## Current default stack
 
-- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=512`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
-- **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, historically benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=1024`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
+- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=128`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 900s idle).
+- **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, historically benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=512`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 900s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
@@ -37,6 +37,7 @@ LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-I
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
 LLAMA_SERVER_IDLE_SECONDS=900
+LLAMA_SERVER_QWEN_UBATCH_SIZE=512
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
@@ -50,13 +51,13 @@ LLAMA_SERVER_MUSE_NAME="Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)"
 LLAMA_SERVER_MUSE_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf"
 LLAMA_SERVER_MUSE_DRAFT_PATH="$HOME/models/muse-glimmer-1.5-30b-abliterated/dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"
 LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=3
-LLAMA_SERVER_MUSE_UBATCH_SIZE=512
+LLAMA_SERVER_MUSE_UBATCH_SIZE=128
 ```
 
 `configure.py` deploys the complete router stack:
 - `~/.config/llama-server/qwen4-preset.ini` — presets for:
-  - `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, historically benchmarked ~101 tok/s gen), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 1024`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
-  - `muse-glimmer-1.5-30b-abliterated` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 3`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 65536`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`; `LLAMA_SERVER_OPENCODE_DEFAULT` selects Glimmer as OpenCode's default (and small model, so the single-model router avoids swapping to Qwen4 for small tasks) while Hermes keeps Qwen4.
+  - `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, historically benchmarked ~101 tok/s gen), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
+  - `muse-glimmer-1.5-30b-abliterated` (`fit-target = 1024`, `spec-type = draft-dflash`, `spec-draft-n-max = 3`, `model-draft = $LLAMA_SERVER_MUSE_DRAFT_PATH`), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q8_0`, `ctx-size = 65536`, `ubatch-size = 128`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-effort = high`, `reasoning-budget = 4096`, `reasoning-preserve = false`, `top-k = 64`, and `min-p = 0`. Both models are registered in OpenCode under `llama-cpp`; `LLAMA_SERVER_OPENCODE_DEFAULT` selects Glimmer as OpenCode's default (and small model, so the single-model router avoids swapping to Qwen4 for small tasks) while Hermes keeps Qwen4.
 - `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 900s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
@@ -205,3 +206,26 @@ Files:
 - Setup supplies [tool output limits](https://opencode.ai/docs/config/) of 500 lines and 16 KiB to limit prompt growth, retaining user overrides. Large diagnostics may require narrower reads. Configure-only, tune-only and full setup install the launcher with the Qwen4 preset. Agent-only updates just the Markdown profile.
 - The idle watcher avoids autoloading during polling and defers unloads if slot telemetry fails. A running router picks up wrapper edits on its next start.
 - With clients idle, run `python benchmark_router.py` for Qwen then Muse on port 8080. Use `--model qwen` or `--model muse` to isolate one. The original `benchmark.py` targets Ollama. Compare fresh and reused prompts, first streamed text including reasoning, draft acceptance when reported, decode speed and wall time. No generated code executes. These are synthetic timing samples, separate from Rust correctness checks.
+
+### Prompt replay tuning
+
+The first host trial reduced median server time for shared prompts from 3.01 to 2.73 seconds on Qwen and from 6.95 to 6.59 seconds on Muse. Fresh times changed from 3.65 to 3.91 seconds and from 10.43 to 10.10 seconds respectively. These are three-sample server medians for the synthetic benchmark.
+
+With other inference clients closed, run `bash setup.sh --optimize-router` from the setup directory. It reloads the router, which may evict loaded models, then measures Qwen 512 versus 256 and Muse 256 versus 128. Each setting receives five fresh and five shared prompts after warmup. The script updates only microbatch values in config.sh and the installed preset, using timestamped backups. Keep config.sh backups private. Do not edit these files during tuning.
+
+The smaller size must process fewer shared tokens, cut median shared first response by at least 10%, avoid increasing shared wall time, limit fresh wall time growth to 5% and improve a mix of three shared requests per fresh request. This mix estimates an interactive coding session. It is a tuning preference, not a measured workload distribution. Cold starts are excluded. The larger setting wins ties. A failed trial normally restores that model's previous preset. If forcibly killed, compare both files and restore the corresponding backup before reloading.
+
+Use `python benchmark_router.py --trial` with clients idle to compare the selected settings to the original host baseline (1024 and 512). Negative latency changes indicate shorter times.
+
+### Host tuning result on 2026-12-27
+
+The router completed 48 requests including warmups. Median server times below exclude loading and use five samples per phase, each generating 256 tokens. The tuner saved Qwen 512 and Muse 128 in config.sh and the installed preset.
+
+| Model | Microbatch | Fresh total | Shared total | Shared prompt processing |
+|---|---:|---:|---:|---:|
+| Qwen | 512 | 3.792 s | 2.686 s | 397 ms |
+| Qwen | 256 | 4.059 s | 2.583 s | 265 ms |
+| Muse | 256 | 10.172 s | 6.639 s | 771 ms |
+| Muse | 128 | 8.913 s | 5.801 s | 351 ms |
+
+Qwen 256 exceeded the fresh latency regression limit. Muse 128 improved both phases. These synthetic results do not measure end-to-end Rust task completion.

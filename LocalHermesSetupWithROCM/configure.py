@@ -428,6 +428,9 @@ esac
         fish_fn_path = home / '.config/fish/functions/qwen4.fish'
 
         device_line = f'device = {llama_device}\n' if llama_device else ''
+        qwen_ubatch = llama_server.get('ubatch_size', 512)
+        if type(qwen_ubatch) is not int or qwen_ubatch < 1:
+            raise ValueError('Qwen ubatch_size must be a positive integer')
         preset_blocks = [
             f'[{llama_model}]\n'
             f'model = {llama_server["model_path"]}\n'
@@ -438,7 +441,7 @@ esac
             f'cache-type-k = {llama_kv_cache}\n'
             f'cache-type-v = {llama_kv_cache}\n'
             f'ctx-size = {context}\n'
-            'ubatch-size = 1024\n'
+            f'ubatch-size = {qwen_ubatch}\n'
             'cache-ram = 8192\n'
             'parallel = 1\n'
             'threads = 8\n'
@@ -457,7 +460,7 @@ esac
                 continue
             extra_model = extra['model']
             spec_draft_n_max = extra.get('spec_draft_n_max', 3)
-            ubatch_size = extra.get('ubatch_size', 512)
+            ubatch_size = extra.get('ubatch_size', 256)
             if not isinstance(spec_draft_n_max, int) or spec_draft_n_max < 1:
                 raise ValueError(f'{extra_model}: spec_draft_n_max must be a positive integer')
             if not isinstance(ubatch_size, int) or ubatch_size < 1:
@@ -708,7 +711,8 @@ def main():
     parser.add_argument('--llama-server-muse-path', default='')
     parser.add_argument('--llama-server-muse-draft-path', default='')
     parser.add_argument('--llama-server-muse-spec-draft-n-max', type=int, default=3)
-    parser.add_argument('--llama-server-muse-ubatch-size', type=int, default=512)
+    parser.add_argument('--llama-server-qwen-ubatch-size', type=int, default=512)
+    parser.add_argument('--llama-server-muse-ubatch-size', type=int, default=256)
     parser.add_argument('--llama-server-muse-context', type=int, default=65536)
     parser.add_argument('--llama-server-opencode-default', default='')
     parser.add_argument('--rocm-gpu-uuid', default='')
@@ -732,6 +736,7 @@ def main():
             'port': args.llama_server_port,
             'api_key': args.llama_server_api_key,
             'idle_seconds': args.llama_server_idle_seconds,
+            'ubatch_size': args.llama_server_qwen_ubatch_size,
             'fit_target_mib': args.llama_server_fit_target,
             'kv_cache_type': args.llama_server_kv_cache,
             'device': args.llama_server_device,

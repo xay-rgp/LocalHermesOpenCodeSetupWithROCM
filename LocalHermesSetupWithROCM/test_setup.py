@@ -163,12 +163,38 @@ exit 1
         self.assertIn('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX must be a positive integer', result.stderr)
         self.assertFalse(list(self.home.iterdir()))
 
+    def test_router_tuning_dispatch_is_isolated(self):
+        (self.repo / 'tune_router.py').write_text("print('tuner invoked')\n")
+        result = self.run_setup('--optimize-router')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'tuner invoked')
+        self.assertFalse(list(self.home.iterdir()))
+        self.assertEqual(self.calls(), '')
+
+    def test_prompt_replay_presets(self):
+        result = self.run_setup('--configure-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = (self.home / '.config/llama-server/qwen4-preset.ini').read_text()
+        qwen, muse = text.split('[muse-glimmer-1.5-30b-abliterated]')
+        sizes = dict(line.split('=', 1) for line in (self.repo / 'config.sh').read_text().splitlines()
+                     if '_UBATCH_SIZE=' in line)
+        for preset, batch, depth, context in (
+                (qwen, sizes['LLAMA_SERVER_QWEN_UBATCH_SIZE'], 2, 32768),
+                (muse, sizes['LLAMA_SERVER_MUSE_UBATCH_SIZE'], 3, 65536)):
+            self.assertIn(f'ubatch-size = {batch}\n', preset)
+            self.assertIn(f'spec-draft-n-max = {depth}\n', preset)
+            self.assertIn(f'ctx-size = {context}\n', preset)
+            self.assertIn('parallel = 1\n', preset)
+        with (self.repo / 'config.sh').open('a') as config:
+            config.write('\nLLAMA_SERVER_QWEN_UBATCH_SIZE=0\n')
+        self.assertNotEqual(self.run_setup('--dry-run').returncode, 0)
+
     def test_configure_only_and_repeat(self):
         # Exercise a known context independently of the user's editable config.
         with (self.repo / 'config.sh').open('a') as config:
             config.write('\nCONTEXT_LENGTH=65536\n')
             config.write('LLAMA_SERVER_MUSE_SPEC_DRAFT_N_MAX=4\n')
-            config.write('LLAMA_SERVER_MUSE_UBATCH_SIZE=256\n')
+            config.write('LLAMA_SERVER_QWEN_UBATCH_SIZE=1024\nLLAMA_SERVER_MUSE_UBATCH_SIZE=512\n')
         for _ in range(2):
             result = self.run_setup('--configure-only')
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -194,7 +220,7 @@ exit 1
         self.assertIn('[muse-glimmer-1.5-30b-abliterated]', preset)
         self.assertIn('spec-type = draft-dflash', preset)
         self.assertIn('spec-draft-n-max = 4', preset)
-        self.assertIn('ubatch-size = 256', preset)
+        self.assertIn('ubatch-size = 512', preset)
         self.assertIn('ubatch-size = 1024', preset)
         subprocess.run(['bash', '-n', str(self.home / '.config/local-model-setup/path.sh')], check=True)
         if shutil.which('fish'):

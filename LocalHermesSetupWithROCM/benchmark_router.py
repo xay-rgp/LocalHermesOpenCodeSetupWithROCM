@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import math
+import re
 import statistics
 import time
 
@@ -76,18 +77,76 @@ def measure(model, runs, tokens, request=sample):
     return result
 
 
+# Host medians, 2026-12-27, three runs per phase, 256 generated tokens.
+# Each pair is (first streamed delta, total wall time), in seconds.
+BASELINE = {
+    'qwen': {'fresh_prompt': (1.320973, 3.648297), 'shared_prefix': (0.654240, 3.011015)},
+    'muse': {'fresh_prompt': (4.328296, 10.433877), 'shared_prefix': (1.414423, 6.954611)},
+}
+
+
+def reload_presets(connect=http.client.HTTPConnection):
+    # Explicit opt-in only. Changes to a running model's preset evict that model.
+    conn = connect('127.0.0.1', 8080, timeout=120)
+    try:
+        conn.request('GET', '/models?reload=1')
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError(f'Preset reload HTTP {response.status}')
+        rows = json.load(response)['data']
+    finally:
+        conn.close()
+    batches = {}
+    for row in rows:
+        if row.get('id') in MODELS.values():
+            preset = row.get('status', {}).get('preset', '')
+            match = re.search(r'(?m)^ubatch-size[ ]*=[ ]*(\d+)[ ]*$', preset)
+            if match:
+                batches[row['id']] = int(match[1])
+    return batches
+
+
+def compare(name, result):
+    change = {}
+    for phase, (first, wall) in BASELINE[name].items():
+        samples = result[phase]['samples']
+        if any(s['predicted_n'] != 256 for s in samples):
+            raise ValueError('Short generation. Cannot compare against 256-token baseline.')
+        median = result[phase]['median']
+        change[phase] = {
+            'first_delta': round(100 * (median['first_delta_s'] / first - 1), 2),
+            'wall': round(100 * (median['wall_s'] / wall - 1), 2),
+        }
+    return change
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', choices=['both', *MODELS], default='both')
     parser.add_argument('--runs', type=int, default=3)
     parser.add_argument('--tokens', type=int, default=256)
+    parser.add_argument('--trial', action='store_true',
+                        help='Reload router presets (evicts changed models) and compare to host baseline. Use only when idle.')
     args = parser.parse_args()
+    if args.trial and args.tokens != 256:
+        parser.error('--trial requires --tokens 256')
+    if args.trial:
+        try:
+            batches = reload_presets()
+        except (OSError, http.client.HTTPException, ValueError, KeyError) as exc:
+            parser.exit(1, f'Could not reload presets: {exc}\n')
     if args.runs < 1 or args.tokens < 2:
         parser.error('Use at least one run and two tokens')
     for name, model in MODELS.items():
         if args.model in ('both', name):
             try:
-                print(json.dumps(measure(model, args.runs, args.tokens)), flush=True)
+                if args.trial and batches.get(model) not in {'qwen': (512, 256), 'muse': (256, 128)}[name]:
+                    raise ValueError('Router did not report the trial microbatch size')
+                result = measure(model, args.runs, args.tokens)
+                if args.trial:
+                    result['ubatch_size'] = batches[model]
+                    result['latency_change_pct'] = compare(name, result)
+                print(json.dumps(result), flush=True)
             except (OSError, http.client.HTTPException, ValueError) as exc:
                 parser.exit(1, f'{name} benchmark failed: {exc}\n')
 

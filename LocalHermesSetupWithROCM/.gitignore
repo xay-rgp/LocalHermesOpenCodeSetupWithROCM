@@ -1,0 +1,2 @@
+# Local tuning snapshots may contain user settings.
+/config.sh.backup-*

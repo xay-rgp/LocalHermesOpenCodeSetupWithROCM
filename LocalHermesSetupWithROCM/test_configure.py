@@ -381,6 +381,7 @@ class ConfigurationTests(unittest.TestCase):
             'port': 8080,
             'api_key': 'local-llama',
             'idle_seconds': 300,
+            'ubatch_size': 1024,
             'fit_target_mib': 1024,
             'kv_cache_type': 'q4_0',
             'device': 'Vulkan0',

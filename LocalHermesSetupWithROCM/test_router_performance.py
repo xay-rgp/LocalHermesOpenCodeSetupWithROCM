@@ -40,6 +40,25 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(data['shared_prefix']['median']['wall_s'], 2)
         self.assertEqual([call.args[1] for call in request.call_args_list], [False]*4 + [True]*4)
 
+    def test_trial_reload_and_matching_length_comparison(self):
+        conn = Mock()
+        response = conn.getresponse.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({'data': [
+            {'id': benchmark_router.MODELS['muse'], 'status': {
+                'preset': '[muse]\nubatch-size = 256\n', 'args': ['private']}}]})
+        batches = benchmark_router.reload_presets(Mock(return_value=conn))
+        self.assertEqual(batches, {benchmark_router.MODELS['muse']: 256})
+        conn.request.assert_called_once_with('GET', '/models?reload=1')
+        def sample(*args):
+            return {'predicted_n': 256, 'first_delta_s': 0.7072115, 'wall_s': 6.954611}
+        result = benchmark_router.measure('test', 3, 256, sample)
+        delta = benchmark_router.compare('muse', result)
+        self.assertEqual(delta['shared_prefix'], {'first_delta': -50.0, 'wall': 0.0})
+        result['fresh_prompt']['samples'][1]['predicted_n'] = 100
+        with self.assertRaises(ValueError):
+            benchmark_router.compare('muse', result)
+
     def test_router_requires_observed_idle_before_unload(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
