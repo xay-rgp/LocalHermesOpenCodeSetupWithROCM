@@ -34,7 +34,7 @@ LLAMA_SERVER_MODEL_NAME="Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)"
 LLAMA_SERVER_MODEL_PATH="$HOME/models/qwen4-sc117-iq3xxs/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"
 LLAMA_SERVER_PORT=8080
 LLAMA_SERVER_API_KEY="local-llama"
-LLAMA_SERVER_IDLE_SECONDS=900
+LLAMA_SERVER_IDLE_SECONDS=60
 LLAMA_SERVER_QWEN_UBATCH_SIZE=512
 LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
@@ -44,7 +44,7 @@ LLAMA_SERVER_DEFAULT=1
 
 `configure.py` deploys the complete router stack:
 - `~/.config/llama-server/qwen4-preset.ini` — preset for `qwen4-35b-a3b-abliterated` (`fit-target = 1024`, `spec-type = draft-mtp`, `spec-draft-n-max = 2`, historically ~100 tok/s), using `device = Vulkan0`, `flash-attn = on`, `cache-type-k/v = q4_0`, `ctx-size = 32768`, `ubatch-size = 512`, `cache-ram = 8192`, `threads = 8`, `parallel = 1`, `jinja = true`, `reasoning-budget = 1536`, and `reasoning-preserve = false`.
-- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 900s idle).
+- `~/.local/bin/qwen4-llama-router` — Python wrapper running `llama-server --models-preset ... --models-max 1 --models-autoload` (automatically unloads idle models after `LLAMA_IDLE_SECONDS` = 60s idle).
 - `~/.config/systemd/user/qwen4-llama.service` — user systemd service pinned to `ROCR_VISIBLE_DEVICES=$ROCM_GPU_UUID`.
 - `~/.config/fish/functions/qwen4.fish` — Fish helper: `qwen4 {start|stop|restart|status|unload|logs}`.
 
@@ -178,3 +178,7 @@ With other inference clients closed, run `bash setup.sh --optimize-router` from 
 The smaller size must process fewer shared tokens, cut median shared first response by at least 10%, avoid increasing shared wall time, limit fresh wall time growth to 5% and improve a mix of three shared requests per fresh request. This mix estimates an interactive coding session. It is a tuning preference, not a measured workload distribution. Cold starts are excluded. The larger setting wins ties. A failed trial normally restores that model's previous preset. If forcibly killed, compare both files and restore the corresponding backup before reloading.
 
 Use `python benchmark_router.py --trial` with clients idle to compare the selected settings to the original host baseline (1024 and 512). Negative latency changes indicate shorter times.
+
+## On-demand GPU use
+
+At login the user service starts the router with both presets set to `load-on-startup = false`. OpenCode warming is disabled. Opening OpenCode alone should leave the weights unloaded. A prompt or another client's model request can load one model. After 60 seconds of confirmed inactivity the watcher requests unloading on its next 10-second poll. If slot checks fail, it defers unloading. Expect a cold start after a long pause. The optional Ollama server has a separate idle policy.

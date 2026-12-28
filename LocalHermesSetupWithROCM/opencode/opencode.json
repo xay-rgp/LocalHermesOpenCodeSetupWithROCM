@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "warming": false,
   "default_agent": "local-ai",
   "model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",
   "small_model": "llama-cpp/muse-glimmer-1.5-30b-abliterated",

@@ -133,7 +133,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
     oc_template = read_json(template_dir / 'opencode.json')
     oc_cfg = read_json(oc_path)
     merge_defaults(oc_cfg, {k: oc_template[k] for k in ('compaction', 'mcp', 'tool_output') if k in oc_template})
-    for key in ('$schema', 'model', 'small_model', 'default_agent'):
+    for key in ('$schema', 'model', 'small_model', 'default_agent', 'warming'):
         if key in oc_template:
             oc_cfg[key] = oc_template[key]
     template_agents = oc_template.get('agents', {})
@@ -413,7 +413,7 @@ esac
     if llama_server and llama_server.get('model') and llama_server.get('model_path'):
         llama_model = llama_server['model']
         llama_port = str(llama_server.get('port', 8080))
-        llama_idle = int(llama_server.get('idle_seconds', 900))
+        llama_idle = int(llama_server.get('idle_seconds', 60))
         llama_fit_target = int(llama_server.get('fit_target_mib', 1024))
         llama_kv_cache = llama_server.get('kv_cache_type', 'q4_0')
         llama_device = llama_server.get('device', '').strip()
@@ -433,6 +433,7 @@ esac
             raise ValueError('Qwen ubatch_size must be a positive integer')
         preset_blocks = [
             f'[{llama_model}]\n'
+            'load-on-startup = false\n'
             f'model = {llama_server["model_path"]}\n'
             f'{device_line}'
             'fit = on\n'
@@ -469,6 +470,7 @@ esac
                           if extra.get('model_draft_path') else '')
             preset_blocks.append(
                 f'[{extra_model}]\n'
+                'load-on-startup = false\n'
                 f'model = {extra["model_path"]}\n'
                 f'{draft_line}'
                 'spec-type = draft-dflash\n'
@@ -702,7 +704,7 @@ def main():
     parser.add_argument('--llama-server-url', default='http://127.0.0.1:8080/v1')
     parser.add_argument('--llama-server-port', type=int, default=8080)
     parser.add_argument('--llama-server-api-key', default='local-llama')
-    parser.add_argument('--llama-server-idle-seconds', type=int, default=900)
+    parser.add_argument('--llama-server-idle-seconds', type=int, default=60)
     parser.add_argument('--llama-server-fit-target', type=int, default=1024)
     parser.add_argument('--llama-server-kv-cache', default='q4_0')
     parser.add_argument('--llama-server-device', default='')

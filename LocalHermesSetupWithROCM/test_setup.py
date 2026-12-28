@@ -171,6 +171,21 @@ exit 1
         self.assertFalse(list(self.home.iterdir()))
         self.assertEqual(self.calls(), '')
 
+    def test_router_loads_only_on_demand(self):
+        result = self.run_setup('--configure-only')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = self.home / '.config'
+        preset = (config / 'llama-server/qwen4-preset.ini').read_text()
+        self.assertEqual(preset.count('load-on-startup = false'), 2)
+        self.assertNotIn('load-on-startup = true', preset)
+        self.assertIs(json.loads((config / 'opencode/opencode.json').read_text())['warming'], False)
+        service = (config / 'systemd/user/qwen4-llama.service').read_text()
+        self.assertIn('LLAMA_IDLE_SECONDS=60"', service)
+        router = (self.home / '.local/bin/qwen4-llama-router').read_text()
+        self.assertIn('"--models-autoload"', router)
+        self.assertIn('autoload=false', router)
+        self.assertNotIn('/models/load', router)
+
     def test_prompt_replay_presets(self):
         result = self.run_setup('--configure-only')
         self.assertEqual(result.returncode, 0, result.stderr)
