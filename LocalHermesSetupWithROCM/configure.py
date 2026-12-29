@@ -101,17 +101,14 @@ def local_ai_agent(home):
             or agent.get('name', 'local-ai') != 'local-ai'):
         raise ValueError(f'{source}: expected the local-ai Muse primary agent')
     rules = agent.get('permissions')
-    actions = {'read', 'glob', 'grep', 'edit', 'shell', 'skill', 'websearch',
+    actions = {'*', 'read', 'glob', 'grep', 'edit', 'shell', 'skill', 'websearch',
                'webfetch', 'external_directory', 'subagent'}
-    if not isinstance(rules, list) or any(
+    if not isinstance(rules, list) or not rules or any(
         not isinstance(rule, dict) or rule.get('action') not in actions
         or not isinstance(rule.get('resource'), str) or not rule['resource'].strip()
         or rule.get('effect') not in ('allow', 'deny', 'ask') for rule in rules
     ):
         raise ValueError(f'{source}: invalid local-ai permission rules')
-    if [r for r in rules if r['action'] == 'subagent'] != [
-            {'action': 'subagent', 'resource': '*', 'effect': 'deny'}]:
-        raise ValueError(f'{source}: local-ai must deny delegation')
     return destination, text
 
 

@@ -101,7 +101,7 @@ exit 1
         source = self.repo / 'opencode/agents/local-ai.md'
         original = source.read_text()
         for bad in ('---\nmode: primary', original.replace('permissions:', 'permission:'),
-                    original.replace('subagent', 'task'), original.replace('llama-cpp/', 'other/')):
+                    original.replace('action: "*"', 'action: task'), original.replace('llama-cpp/', 'other/')):
             source.write_text(bad)
             self.assertNotEqual(self.run_setup('--agent-only').returncode, 0)
             self.assertFalse(list(self.home.iterdir()))
@@ -131,6 +131,7 @@ exit 1
         agent = cfg['agents']['local-qwen']
         self.assertNotIn('Muse', agent['system'])
         source = (self.home / '.config/opencode/agents/local-ai.md').read_text()
+        self.assertEqual(agent['permissions'], [{'action': '*', 'resource': '*', 'effect': 'allow'}])
         self.assertEqual(agent['permissions'], yaml.safe_load(source.split('---', 2)[1])['permissions'])
         self.assertEqual(path.read_bytes(), original)
 

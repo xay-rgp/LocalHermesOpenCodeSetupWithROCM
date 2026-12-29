@@ -326,9 +326,8 @@ class ConfigurationTests(unittest.TestCase):
         agent = yaml.safe_load(frontmatter)
         self.assertEqual(agent['mode'], 'primary')
         self.assertEqual(agent['model'], 'llama-cpp/muse-glimmer-1.5-30b-abliterated')
-        self.assertTrue(any(
-            rule.get('action') == 'subagent' and rule.get('effect') == 'deny'
-            for rule in agent['permissions']))
+        self.assertEqual(agent['permissions'], [
+            {'action': '*', 'resource': '*', 'effect': 'allow'}])
         self.assertIn('Rust', destination.read_text())
         first_backups = sorted(str(p) for p in destination.parent.glob('local-ai.md.backup-*'))
 
@@ -338,26 +337,17 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(sorted(str(p) for p in destination.parent.glob('local-ai.md.backup-*')),
                          first_backups)
 
-    def test_local_ai_ordered_permissions(self):
+    def test_local_ai_permission_scope(self):
+        original = [{'action': 'shell', 'resource': '*', 'effect': 'ask'}]
+        self.write('.config/opencode/opencode.json', {
+            'permissions': original, 'agents': {'reviewer': {'permissions': original}}})
         self.run_configuration()
-        text = (self.home / '.config/opencode/agents/local-ai.md').read_text()
-        rules = yaml.safe_load(text.split('---', 2)[1])['permissions']
-        # Exercise the subset of V2 wildcard syntax used in this bundle.
-        import re
-        def effect(action, value):
-            for rule in reversed(rules):
-                pattern = re.escape(rule['resource']).replace(r'\*', '.*')
-                if rule['action'] == action and re.fullmatch(pattern, value):
-                    return rule['effect']
-        for cmd in ('git status --short', 'cargo check -j 4', 'cargo test -p core'):
-            self.assertEqual(effect('shell', cmd), 'allow')
-        for cmd in ('rm file', 'git reset --hard', 'cargo clean', 'python script.py', 'mv a b'):
-            self.assertEqual(effect('shell', cmd), 'ask')
-        self.assertEqual(effect('external_directory', '/tmp/*'), 'ask')
-        self.assertEqual(effect('edit', 'src/main.rs'), 'allow')
-        for path in ('/tmp/file', '../other/lib.rs'):
-            self.assertEqual(effect('edit', path), 'deny')
-        self.assertEqual(effect('subagent', 'explore'), 'deny')
+        cfg = self.read('.config/opencode/opencode.json')
+        self.assertEqual(cfg['permissions'], original)
+        self.assertEqual(cfg['agents']['reviewer']['permissions'], original)
+        agent = (self.home / '.config/opencode/agents/local-ai.md').read_text()
+        self.assertNotIn('Never delegate', agent)
+        self.assertNotIn('Never delete', agent)
 
     def test_user_configuration_survives_setup(self):
         self.write('.config/opencode/opencode.json', {
