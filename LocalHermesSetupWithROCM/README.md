@@ -8,7 +8,7 @@ Run these commands from the directory containing [setup.sh](setup.sh). Use a reg
 
 | Command | Effect |
 | --- | --- |
-| `bash setup.sh` | Upgrade Arch, install packages and Hermes, configure Ollama, build Radiance when enabled, and deploy both clients. |
+| `bash setup.sh` | Upgrade Arch, install dependencies and clients, build both servers, download and verify weights, configure Ollama and start services. |
 | `bash setup.sh --radiance-only` | Build Radiance, verify the model, restart its user service, test generation, and update OpenCode. Skips package installation and Hermes. |
 | `bash setup.sh --configure-only` | Refresh client configuration, router files and shell integration. Skips downloads and service restarts. |
 | `bash setup.sh --agent-only` | Validate and replace only the `local-ai` agent, following the installed OpenCode profile. |
@@ -35,75 +35,36 @@ The installer pins Radiance 2.14.0 at `9de96b5`, applies the [embedding patch](r
 
 The [OpenCode preset](radiance/opencode.yaml) uses a 65,536-token context, i8 KV cache, seven DFlash2 draft tokens, and low reasoning effort. Embeddings and vision weights reside in system RAM. The installed OpenCode provider exposes text and tool calls.
 
-## Select your GPU
+## Run the full install
 
-The startup scripts use three independent device settings. Check them before installing on a different machine.
-
-| Component | Setting | How to check |
-| --- | --- | --- |
-| Radiance | `ROCR_VISIBLE_DEVICES=0` in [run.sh](radiance/run.sh) | Check the first GPU agent in `/opt/rocm/bin/rocminfo`. The build requires `gfx1200`. |
-| Ollama and the router environment | `ROCM_GPU_UUID` in [config.sh](config.sh) | Copy your discrete GPU's `Uuid` from `rocminfo`. Replace the example host UUID. |
-| llama.cpp Vulkan | `LLAMA_SERVER_DEVICE` in [config.sh](config.sh) | Run `~/.local/bin/llama-server --list-devices` and select the discrete card. |
-
-If the Ollama service cannot see the card, check GPU visibility under its own account with `sudo -u ollama /opt/rocm/bin/rocminfo`. Changing the UUID alone does not change the Radiance device index.
-
-## Prepare llama.cpp for Hermes
-
-The full installer writes a router service and presets. **Supply the Vulkan binary and Qwen weights separately.** The installer starts the router when it finds both the executable and Qwen's first shard. You still need a valid second shard for inference.
-
-### Build the server
-
-For a fresh checkout with Git and a C++ compiler installed, run the following commands. The original host used llama.cpp revision `35af7e7`. The build below follows the cloned branch.
+On the tested RX 9060 XT 16 GB system, finish active generations and allow about 60 GB for model files plus space for packages and builds. From this directory run
 
 ```sh
-sudo pacman -S --needed cmake ninja shaderc vulkan-headers spirv-headers vulkan-radeon
-mkdir -p ~/src ~/.local/bin
-git clone https://github.com/ggml-org/llama.cpp.git ~/src/llama.cpp
-cmake -S ~/src/llama.cpp -B ~/src/llama.cpp/build-vulkan -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DGGML_NATIVE=ON
-cmake --build ~/src/llama.cpp/build-vulkan --target llama-server -j 4
-ln -s ~/src/llama.cpp/build-vulkan/bin/llama-server ~/.local/bin/llama-server
-~/.local/bin/llama-server --list-devices
-```
-
-### Place the GGUF files
-
-The paths below match [config.sh](config.sh). Adjust the corresponding variables if you store the files elsewhere.
-
-**Qwen4 35B A3B** uses two files in `~/models/qwen4-sc117-iq3xxs/`.
-
-```text
-Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf
-Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00002-of-00002.gguf
-```
-
-The first file is the SC117 IQ3_XXS shard (15.54 GB). The second is the IQ4_NL engram table (11.52 GB). For the Unsloth file `engram/Qwen4-35B-A3B-engram-IQ4_NL.gguf_file`, use the publisher's `set_split.py` on a working copy to set `split.no=1` and `split.count=2`. Place or symlink that prepared file under the second name. Point `LLAMA_SERVER_MODEL_PATH` at the first shard.
-
-**Optional Muse fallback** uses these files in `~/models/muse-glimmer-1.5-30b-abliterated/`.
-
-```text
-Muse-Glimmer-1.5-30B-abliterated.i1-Q3_K_M.gguf
-dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf
-```
-
-The [i1-Q3_K_M model](https://huggingface.co/mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF) and paired DFlash drafter use about 15.6 GB of disk. This pair serves the llama.cpp fallback. Radiance loads its own `.rad` file. To omit the GGUF pair, set both `LLAMA_SERVER_MUSE_MODEL=""` and `LLAMA_SERVER_OPENCODE_DEFAULT=""` so the fallback points to Qwen.
-
-### Run the full install
-
-Finish active generations first. The installer runs `pacman -Syu --needed`, restarts Ollama, and runs the [Hermes installer](https://hermes-agent.nousresearch.com/install.sh) as your user. The default Hermes channel is `stable`.
-
-```sh
-bash setup.sh --dry-run
 bash setup.sh
 ```
 
-If you supplied the binary or shards after setup, start the router explicitly.
+For a fresh checkout use the [copyable quick start](../README.md#quick-start). The installer requests sudo and pacman approval for `pacman -Syu --needed`, restarts Ollama and runs the [Hermes installer](https://hermes-agent.nousresearch.com/install.sh) on the stable channel. It tests Radiance generation and checks that the llama.cpp router lists the configured models. Reopen your terminal to use `opencode` or `hermes`.
 
-```sh
-systemctl --user daemon-reload
-systemctl --user enable --now qwen4-llama.service
-curl -fsS http://127.0.0.1:8080/v1/models
-```
+## Select your GPU
+
+The default `auto` settings in [config.sh](config.sh) look for one RX 9060 XT. The installer reads the card's unique ID from Linux DRM for Ollama, Radiance and the router. It looks up the Vulkan device independently using `llama-server --list-devices`.
+
+If detection is ambiguous, set `ROCM_GPU_UUID` to the discrete card's UUID from `/opt/rocm/bin/rocminfo` and `LLAMA_SERVER_DEVICE` to its Vulkan name, such as `Vulkan1`. On other architectures also set `RADIANCE_DEFAULT=0`. If Ollama cannot see the card, check access with `sudo -u ollama /opt/rocm/bin/rocminfo`.
+
+## Prepare llama.cpp for Hermes
+
+The full install handles these steps automatically. [install_llama.sh](install_llama.sh) builds [llama.cpp at 35af7e7](https://github.com/ggml-org/llama.cpp/commit/35af7e78df2b709f48536c5b9d518ae0e123360b) under `~/.local/share/local-model-setup/`. It links the Vulkan server into `~/.local/bin/` and backs up a different existing executable or symlink.
+
+[provision_models.py](provision_models.py) pins the revisions and SHA-256 checksums for all four files. The defaults in [config.sh](config.sh) place them under `~/models/`.
+
+| Directory | Automatic downloads | Approximate size |
+| --- | --- | --- |
+| `qwen4-sc117-iq3xxs/` | [SC117 IQ3_XXS](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF) and [Unsloth IQ4_NL engram](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | 27.1 GB |
+| `muse-glimmer-1.5-30b-abliterated/` | [Muse i1-Q3_K_M](https://huggingface.co/mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF) and [DFlash INT4-Q4_K](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) | 15.6 GB |
+
+Setup verifies the downloaded engram, sets `split.no=1` and `split.count=2`, then verifies the prepared second shard. The Muse pair provides the llama.cpp fallback. Radiance uses its own 16.08 GiB model. To skip the fallback, clear both `LLAMA_SERVER_MUSE_MODEL` and `LLAMA_SERVER_OPENCODE_DEFAULT`.
+
+Rerun `bash setup.sh` after an interruption. Downloads resume from `.part` files. Existing GGUF files with matching checksums are reused, including symlinked files. If verification fails, move the reported file aside before retrying. Changing a destination path does not change the pinned model.
 
 ## Switch models
 
@@ -137,12 +98,12 @@ Edit [config.sh](config.sh) for model paths, GPU selection, sampling, idle setti
 | --- | --- |
 | Radiance | `~/AI/radiance-test/` holds the build, model and YAML. [radiance-muse.service](radiance/radiance-muse.service) runs from the user systemd directory. |
 | llama.cpp | `~/.config/llama-server/qwen4-preset.ini`, `~/.local/bin/qwen4-llama-router` and `~/.config/systemd/user/qwen4-llama.service` control both GGUF presets. |
-| Hermes | `~/.hermes/config.yaml`, the [white skin](skins/white.yaml) and recall instructions in `SOUL.md`. Missing memory files are initialized. Existing notes and history are preserved. Set `HERMES_HOME` for a custom location. |
-| OpenCode | `~/.config/opencode/` holds provider settings, [CLI defaults](opencode/cli.json), the agent and [bundled skills](opencode/skills). Full setup also uses `npx` when available for the skill sources in `OPENCODE_SKILLS`. |
+| Hermes | `~/.hermes/config.yaml`, the [white skin](skins/white.yaml) and recall instructions in `SOUL.md`. Missing memory files start empty. Existing notes and history are preserved. Set `HERMES_HOME` for a custom location. |
+| OpenCode | `~/.config/opencode/` holds provider settings, [CLI defaults](opencode/cli.json), the agent and [bundled skills](opencode/skills). Full setup also installs npm and uses `npx` for the skill sources in `OPENCODE_SKILLS`. |
 | Ollama | `/etc/systemd/system/ollama.service.d/zz-local-model-setup.conf` sets loopback access, GPU selection, cache, context, one loaded model and one parallel request. |
 | Shell | The installer updates Bash and Fish startup files for `~/.local/bin`. Reopen your terminal after installation. |
 
-During full setup or configuration, you can skip the optional hosted provider key. If supplied, it goes into `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` with mode `0600`. Keep these files and configuration backups private.
+Full setup skips hosted credentials. To add an optional hosted provider key, run `bash setup.sh --configure-only` in a terminal. If supplied, it goes into `~/.config/local-model-setup/secrets.sh` and `~/.config/fish/conf.d/local-model-setup-secrets.fish` with mode `0600`. Keep these files and configuration backups private.
 
 ### Ollama models
 
@@ -174,6 +135,7 @@ Run the offline tests from this directory. The shell tests simulate installation
 ```sh
 bash -n setup.sh
 bash -n config.sh
+bash -n install_llama.sh
 bash -n radiance/install.sh
 bash -n radiance/run.sh
 python -B -m unittest discover

@@ -66,8 +66,9 @@ class ConfigurationTests(unittest.TestCase):
         custom = self.home / 'custom-hermes'
         with contextlib.redirect_stdout(io.StringIO()):
             configure(self.home, self.models, self.models[0], hermes_home=custom)
-        self.assertIn(str(custom), (custom / 'memories/MEMORY.md').read_text())
-        self.assertIn('previous conversations', (custom / 'memories/USER.md').read_text())
+        self.assertEqual((custom / 'memories/MEMORY.md').read_text(), '')
+        self.assertEqual((custom / 'memories/USER.md').read_text(), '')
+        self.assertFalse((custom / 'state.db').exists())
         self.assertIn('session_search', (custom / 'SOUL.md').read_text())
         self.assertEqual((custom / 'memories/USER.md').stat().st_mode & 0o777, 0o600)
         self.assertFalse((self.home / '.hermes').exists())

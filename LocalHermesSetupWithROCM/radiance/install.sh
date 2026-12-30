@@ -26,6 +26,10 @@ else
 fi
 install -m644 "$src/model.sha256" .
 install -m755 "$src/run.sh" .
+if [[ -n ${RADIANCE_GPU:-} ]]; then
+  [[ "$RADIANCE_GPU" =~ ^GPU-[[:xdigit:]]{16}$ ]] || exit 2
+  sed -i "s/^export ROCR_VISIBLE_DEVICES=.*/export ROCR_VISIBLE_DEVICES=$RADIANCE_GPU/" run.sh
+fi
 RAD_CONFIG="$src/opencode.yaml" ./run.sh --check
 install -m644 "$src/opencode.yaml" .
 install -m644 "$src/opencode.yaml" radiance.yaml

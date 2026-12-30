@@ -43,11 +43,26 @@ if [[ "$1" == install && "$2" == -m && "$3" == 0644 ]]; then cat "$4" >> "$AUDIT
 if [[ "$1" == test ]]; then exit 1; fi
 if [[ "$1" == pacman && "${PACMAN_FAIL:-0}" == 1 ]]; then exit 1; fi
 ''')
+        with (self.repo / 'config.sh').open('a') as config:
+            config.write('\nROCM_GPU_UUID="GPU-4f3288ca66e47853"\n')
+        self.stub('systemctl', 'echo "systemctl $*" >> "$AUDIT_LOG"')
+        (self.repo / 'install_llama.sh').write_text("""set -eu
+mkdir -p "$HOME/.local/bin"
+printf '%s\\n' '#!/bin/bash' 'echo "  Vulkan1: AMD Radeon RX 9060 XT"' > "$HOME/.local/bin/llama-server"
+chmod +x "$HOME/.local/bin/llama-server"
+""")
+        (self.repo / 'provision_models.py').write_text(
+            'import os, sys\nwith open(os.environ["AUDIT_LOG"], "a") as log:\n'
+            '    print("weights", *sys.argv[1:], file=log)\n')
         self.stub('ollama', 'echo "ollama $*" >> "$AUDIT_LOG"\n')
         self.stub('hermes', 'echo "hermes $*" >> "$AUDIT_LOG"\n')
         self.stub('opencode', 'echo "opencode $*" >> "$AUDIT_LOG"\n')
         self.stub('npx', 'echo "npx $*" >> "$AUDIT_LOG"\n')
         self.stub('curl', '''echo "curl $*" >> "$AUDIT_LOG"
+if [[ "$*" == */v1/models* ]]; then
+  echo '{"data":[{"id":"qwen4-35b-a3b-abliterated"},{"id":"muse-glimmer-1.5-30b-abliterated"}]}'
+  exit 0
+fi
 if [[ "$*" == *api/version* ]]; then exit 0; fi
 if [[ "${DOWNLOAD_FAIL:-0}" == 1 ]]; then exit 22; fi
 while (($#)); do
@@ -287,6 +302,12 @@ exit 1
         self.assert_radiance()
         calls = self.calls()
         self.assertIn('pacman -Syu --needed', calls)
+        self.assertIn('vulkan-radeon', calls)
+        self.assertIn('dflash-Muse-Glimmer', calls)
+        self.assertIn('systemctl --user restart qwen4-llama.service', calls)
+        self.assertIn('/v1/models', calls)
+        preset = self.home / '.config/llama-server/qwen4-preset.ini'
+        self.assertEqual(preset.read_text().count('device = Vulkan1'), 2)
         self.assertIn('opencode', calls)
         self.assertIn('installer --channel stable --non-interactive', calls)
         self.assertEqual(calls.count('ollama pull '), 0)
@@ -306,6 +327,16 @@ exit 1
         self.assertTrue((self.home / '.config/opencode/skills/python-development/SKILL.md').is_file())
         self.assertFalse((self.home / '.config/opencode/skills/systematic-debugging').exists())
         self.assertNotIn('cline', calls)
+
+    @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
+                         'shell install simulation requires non-root Arch host')
+    def test_router_missing_models_stops_install(self):
+        self.stub('curl', (self.bin / 'curl').read_text().replace(
+            'qwen4-35b-a3b-abliterated', 'wrong-model'))
+        result = self.run_setup()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Missing router models', result.stderr)
+        self.assertNotIn('Setup complete.', result.stdout)
 
     @unittest.skipUnless(Path('/etc/arch-release').exists() and os.geteuid() != 0,
                          'shell tuning simulation requires non-root Arch host')

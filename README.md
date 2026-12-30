@@ -9,7 +9,7 @@ Run two local coding assistants on one **16 GB Radeon RX 9060 XT** under Arch Li
 ## Choose your setup
 
 - **Already using OpenCode?** [Add Radiance](#opencode-with-radiance) to run Muse locally without changing Hermes or Ollama.
-- **Setting up both clients?** [Install the full stack](#full-installation-with-hermes) and bring your own Qwen weights.
+- **Setting up both clients?** [Install the full stack](#full-installation-with-hermes) including the Vulkan server and model downloads.
 - **Updating an existing setup?** [Refresh configuration or just the Rust agent](LocalHermesSetupWithROCM/README.md#installation-modes) without reinstalling packages.
 
 > [!IMPORTANT]
@@ -17,17 +17,25 @@ Run two local coding assistants on one **16 GB Radeon RX 9060 XT** under Arch Li
 
 ## Quick start
 
-Clone the repository and enter the installer directory. Run the commands as your regular user from Bash or Fish.
+### Full installation with Hermes
+
+On **Arch Linux x86_64 with one RX 9060 XT 16 GB**, run this block as a regular user with Git, sudo, internet access and a systemd user session. Allow about **60 GB for weights** plus room for packages, source and builds. Finish active generations first.
 
 ```sh
-git clone https://github.com/xay-rgp/LocalHermesOpenCodeSetupWithROCM.git
-cd LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM
-bash setup.sh --dry-run
+git clone https://github.com/xay-rgp/LocalHermesOpenCodeSetupWithROCM.git &&
+cd LocalHermesOpenCodeSetupWithROCM/LocalHermesSetupWithROCM &&
+bash setup.sh
 ```
+
+Approve the sudo and pacman prompts for the full Arch upgrade. Setup detects the GPU, builds Radiance and Vulkan llama.cpp, downloads and verifies the models, installs Hermes and OpenCode with their skills, and starts the services. It leaves existing conversations and memories in place. A fresh install starts with empty memory files. No hosted API key is required.
+
+Open a new terminal and run `hermes` or `opencode`. To preview the plan before installing, use `bash setup.sh --dry-run` for the last line. To resume an interrupted install, rerun `bash setup.sh` from the installer directory. See [model downloads and recovery](LocalHermesSetupWithROCM/README.md#prepare-llamacpp-for-hermes).
+
+![Hermes Agent terminal with the bundled white skin and the local Qwen model](docs/images/hermes.png)
 
 ### OpenCode with Radiance
 
-For an existing OpenCode installation on the RX 9060 XT, check the [prerequisites](LocalHermesSetupWithROCM/README.md#radiance-prerequisites), then run the following commands.
+To install only Radiance, clone the repository and enter the installer directory using the first two commands above. With OpenCode already installed, check the [prerequisites](LocalHermesSetupWithROCM/README.md#radiance-prerequisites), then run the following commands.
 
 ```sh
 bash setup.sh --radiance-only
@@ -38,19 +46,6 @@ opencode
 The installer builds Radiance for `gfx1200`, downloads the [16.08 GiB abliterated IQ3S GPTQ model](https://huggingface.co/AlwaysFartin/Muse-Glimmer-1.5-Unc-IQ3S-GPTQ-DFlash2), verifies its checksum and tests generation. It selects `radiance/muse15` for the main agent, small tasks and compaction.
 
 A **cold** health response is normal after 60 idle seconds. The next request loads the model. Check the model name below the OpenCode input box before starting work.
-
-### Full installation with Hermes
-
-Edit [config.sh](LocalHermesSetupWithROCM/config.sh) for your GPU. The included UUID belongs to the original machine. [Prepare llama.cpp and the GGUF files](LocalHermesSetupWithROCM/README.md#prepare-llamacpp-for-hermes) separately so Hermes can reach its default Qwen model.
-
-```sh
-bash setup.sh --dry-run
-bash setup.sh
-```
-
-The full install runs an Arch system upgrade with `pacman -Syu`, installs packages and the Hermes CLI, configures the local services, and restarts Ollama. It requests sudo when needed. Open a fresh terminal in your project and run `hermes` or `opencode`.
-
-![Hermes Agent terminal with the bundled white skin and the local Qwen model](docs/images/hermes.png)
 
 ## Sharing one GPU
 

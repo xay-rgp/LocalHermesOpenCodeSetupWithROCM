@@ -43,9 +43,25 @@ fi
 # shellcheck source=config.sh
 source "$SCRIPT_DIR/config.sh"
 export RADIANCE_DEFAULT="${RADIANCE_DEFAULT:-0}"
+if [[ ${ROCM_GPU_UUID:-} == auto && "$MODE" != dry-run ]]; then
+  gpu_ids=()
+  for card in /sys/class/drm/card[0-9]*/device; do
+    [[ -r "$card/unique_id" && $(<"$card/vendor") == 0x1002 && $(<"$card/device") == 0x7590 ]] || continue
+    gpu_ids+=("GPU-$(<"$card/unique_id")")
+  done
+  (( ${#gpu_ids[@]} == 1 )) || {
+    echo 'Cannot identify a unique RX 9060 XT. Set ROCM_GPU_UUID in config.sh.' >&2
+    exit 2
+  }
+  ROCM_GPU_UUID=${gpu_ids[0]}
+fi
+[[ ( "$MODE" == dry-run && ${ROCM_GPU_UUID:-} == auto ) || "${ROCM_GPU_UUID:-}" =~ ^GPU-[[:xdigit:]]{16}$ ]] || {
+  echo 'ROCM_GPU_UUID must be a GPU UUID from rocminfo, e.g. GPU-4f3288ca66e47853.' >&2; exit 2;
+}
+
 if [[ "$MODE" == radiance-only ]]; then
   export RADIANCE_DEFAULT=1
-  bash "$SCRIPT_DIR/radiance/install.sh"
+  RADIANCE_GPU="$ROCM_GPU_UUID" bash "$SCRIPT_DIR/radiance/install.sh"
   /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --radiance-only
   verify_local_ai_agent
   exit 0
@@ -82,10 +98,6 @@ fi
   echo 'Context length must be a positive integer.' >&2; exit 2;
 }
 [[ "$KEEP_ALIVE" =~ ^[1-9][0-9]*[smh]$ ]] || { echo 'KEEP_ALIVE must be a positive duration like 10m or 1h so the model stays loaded for verification.' >&2; exit 2; }
-
-[[ "${ROCM_GPU_UUID:-}" =~ ^GPU-[[:xdigit:]]{16}$ ]] || {
-  echo 'ROCM_GPU_UUID must be a GPU UUID from rocminfo, e.g. GPU-4f3288ca66e47853.' >&2; exit 2;
-}
 
 [[ "$FLASH_ATTENTION" == 1 || "$FLASH_ATTENTION" == 0 ]] || { echo 'FLASH_ATTENTION must be 0 or 1.' >&2; exit 2; }
 [[ "$KV_CACHE_TYPE" == f16 || "$KV_CACHE_TYPE" == q8_0 || "$KV_CACHE_TYPE" == q4_0 ]] || { echo 'Invalid KV_CACHE_TYPE.' >&2; exit 2; }
@@ -165,13 +177,19 @@ if [[ -n "$TUNED_MODEL_NAME" && -z "${seen_models[$TUNED_MODEL_NAME]+present}" ]
 fi
 
 if [[ "$MODE" == dry-run ]]; then
+  if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
+    echo 'Build pinned Vulkan llama-server, select the GPU and verify both Qwen4 shards.'
+    if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+      echo 'Download and verify Muse GGUF and its DFlash drafter.'
+    fi
+  fi
   if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
     echo 'Build Radiance for gfx1200, fetch abliterated IQ3S GPTQ (16.08 GiB), enable on-demand service and set OpenCode to radiance/muse15.'
   fi
   cat <<PLAN
 Target: Arch Linux x86_64 with an AMD ROCm-supported GPU.
 1. Run a normal full Arch upgrade and install ollama, ollama-rocm, opencode,
-   git, curl, tar, python, python-yaml, ttf-jetbrains-mono-nerd,
+   Git, curl, tar, Python, PyYAML, Node.js, npm, Vulkan and build tools, ttf-jetbrains-mono-nerd,
    noto-fonts, noto-fonts-emoji (sudo pacman -Syu --needed ...).
 2. Write a backed-up systemd drop-in: ROCm only, context=$CONTEXT_LENGTH,
    one parallel request, one loaded model, keep-alive=$KEEP_ALIVE,
@@ -221,8 +239,8 @@ PLAN
    Deploy OpenCode config (opencode.json, cli.json theme/plugins, and bundled skills).
    Set default tool output limits (500 lines / 16 KiB) and install opencode-qwen for the Qwen4 preset.
    Install and verify the bundled Rust coding agent at ~/.config/opencode/agents/local-ai.md.
-   Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills (when npx is available).
-   Optionally prompt to store OPENUNCENSORED_API_KEY for OpenCode (Bash + Fish, mode 0600).
+   Install upstream OpenCode skills from OPENCODE_SKILLS via npx skills.
+   Leave optional cloud credentials, conversation history and existing memories in place.
    Add shell PATH entries for Bash and Fish; back up changed existing files.
 Other downloaded models are never deleted. No changes made by this dry run.
 PLAN
@@ -345,7 +363,25 @@ MODELFILE
   fi
 }
 
+select_vulkan_device() {
+  [[ -n "$LLAMA_SERVER_MODEL" && "$LLAMA_SERVER_DEVICE" == auto ]] || return 0
+  local server="$HOME/.local/bin/llama-server"
+  local -a devices
+  if [[ ! -x "$server" && "$MODE" != install ]]; then
+    LLAMA_SERVER_DEVICE=""
+    return
+  fi
+  mapfile -t devices < <("$server" --list-devices |
+    awk '/Vulkan[0-9]+:.*9060 XT/ {sub(/:$/, "", $1); print $1}')
+  if (( ${#devices[@]} != 1 )); then
+    echo 'Cannot identify a unique RX 9060 XT. Check llama-server --list-devices or set LLAMA_SERVER_DEVICE in config.sh.' >&2
+    exit 1
+  fi
+  LLAMA_SERVER_DEVICE=${devices[0]}
+}
+
 if [[ "$MODE" == configure-only ]]; then
+  select_vulkan_device
   prompt_openuncensored_api_key
   configure_agents
   echo 'Hermes and OpenCode settings updated. Ollama service context and model downloads were not changed.'
@@ -363,20 +399,33 @@ trap 'rm -rf -- "$temp_dir"' EXIT
 trap 'echo "Setup stopped at line $LINENO. Fix the reported error and rerun; completed downloads are reused." >&2' ERR
 
 if [[ "$MODE" == install ]]; then
+  systemctl --user show-environment >/dev/null
   echo 'Installing system packages with a full Arch upgrade (pacman will show its normal confirmation)...'
   radiance_deps=()
   if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
-    radiance_deps=(cmake ninja gcc make hip-runtime-amd rocm-device-libs rocm-llvm ffmpeg)
+    radiance_deps=(hip-runtime-amd rocm-device-libs rocm-llvm ffmpeg pkgconf)
   fi
   sudo pacman -Syu --needed "${radiance_deps[@]}" ollama ollama-rocm opencode git curl tar python python-yaml \
-    ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji
-
+    ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji nodejs npm cmake ninja gcc make \
+    shaderc vulkan-headers spirv-headers vulkan-icd-loader vulkan-radeon
+  if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
+    bash "$SCRIPT_DIR/install_llama.sh"
+  fi
 fi
 
+select_vulkan_device
 # Fail on missing dependencies or invalid agent files before restarting Ollama.
 configure_agents --check-only
 command -v curl >/dev/null || { echo 'curl is required.' >&2; exit 1; }
 command -v ollama >/dev/null || { echo 'ollama is required.' >&2; exit 1; }
+
+if [[ "$MODE" == install && -n "$LLAMA_SERVER_MODEL" ]]; then
+  weights=("$LLAMA_SERVER_MODEL_PATH")
+  if [[ -n "$LLAMA_SERVER_MUSE_MODEL" ]]; then
+    weights+=("$LLAMA_SERVER_MUSE_PATH" "$LLAMA_SERVER_MUSE_DRAFT_PATH")
+  fi
+  /usr/bin/python "$SCRIPT_DIR/provision_models.py" "${weights[@]}"
+fi
 
 echo 'Configuring the system Ollama service for ROCm...'
 cat > "$temp_dir/ollama.conf" <<CONF
@@ -476,8 +525,8 @@ fi
 install_opencode_skills() {
   (( ${#OPENCODE_SKILLS[@]} > 0 )) || return 0
   if ! command -v npx >/dev/null 2>&1; then
-    echo 'Note: npx not found; skipping upstream OPENCODE_SKILLS install (install nodejs/npm to enable).'
-    return 0
+    echo 'npm did not provide npx. Cannot install OpenCode skills.' >&2
+    return 1
   fi
   local entry repo skill_csv skill
   local -a skill_list missing_args
@@ -494,26 +543,29 @@ install_opencode_skills() {
     done
     if (( ${#missing_args[@]} > 0 )); then
       echo "Installing OpenCode skills from $repo..."
-      npx --yes skills add "$repo" -g -y -a opencode "${missing_args[@]}" \
-        || echo "Warning: failed to install skills from $repo." >&2
+      npx --yes skills add "$repo" -g -y -a opencode "${missing_args[@]}"
     fi
   done
 }
 
 if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
-  bash "$SCRIPT_DIR/radiance/install.sh"
+  RADIANCE_GPU="$ROCM_GPU_UUID" bash "$SCRIPT_DIR/radiance/install.sh"
 fi
 # Publish matching agent settings only after the server passes verification.
-prompt_openuncensored_api_key
 configure_agents
 install_opencode_skills
 if [[ -n "$LLAMA_SERVER_MODEL" ]]; then
-  if [[ -x "$HOME/.local/bin/llama-server" && -f "$LLAMA_SERVER_MODEL_PATH" ]]; then
-    systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now qwen4-llama.service >/dev/null 2>&1 && systemctl --user restart qwen4-llama.service >/dev/null 2>&1 || true
-  else
-    echo "Note: qwen4-llama.service was written, but ~/.local/bin/llama-server or $LLAMA_SERVER_MODEL_PATH was not found."
-    echo "See README.md for building llama.cpp with Vulkan and placing the SC117 GGUF, then run: systemctl --user enable --now qwen4-llama.service"
-  fi
+  systemctl --user daemon-reload
+  systemctl --user enable qwen4-llama.service
+  systemctl --user restart qwen4-llama.service
+  curl --noproxy '*' -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 \
+    "http://127.0.0.1:$LLAMA_SERVER_PORT/v1/models" |
+    /usr/bin/python -c 'import json, sys
+models = {m["id"] for m in json.load(sys.stdin)["data"]}
+missing = set(filter(None, sys.argv[1:])) - models
+if missing:
+    sys.exit(f"Missing router models: {missing}")' "$LLAMA_SERVER_MODEL" "$LLAMA_SERVER_MUSE_MODEL"
+  systemctl --user is-active --quiet qwen4-llama.service
 fi
 echo 'Setup complete. Select JetBrainsMono Nerd Font Mono in your terminal font settings.'
 echo 'Restart your terminal and run hermes or opencode in your project directory.'

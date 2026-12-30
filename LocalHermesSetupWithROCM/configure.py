@@ -58,29 +58,21 @@ CONTINUITY_INSTRUCTIONS = '''Conversation continuity:
 '''
 
 
-def memory_files(hermes_home, memory):
-    """Prepare continuity instructions and initial notes without replacing memories."""
+def memory_files(hermes_home):
+    """Prepare continuity instructions and empty stores without replacing memories."""
     soul = hermes_home / 'SOUL.md'
     existing = soul.read_text() if soul.exists() else ''
     pending = {}
     if CONTINUITY_INSTRUCTIONS.strip() not in existing:
         pending[soul] = existing.rstrip() + ('\n\n' if existing.strip() else '') + CONTINUITY_INSTRUCTIONS
-    seeds = {
-        'USER.md': 'User wants Hermes to remember previous conversations and maintain continuity across sessions. Proactively retain useful preferences and project decisions, and recall relevant earlier chats when needed.\n',
-        'MEMORY.md': f'Hermes home is {hermes_home}. Prior conversations are stored in state.db and can be retrieved with session_search. Persistent notes are in memories/MEMORY.md and memories/USER.md.\n',
-    }
-    for name, text in seeds.items():
+    for name in ('USER.md', 'MEMORY.md'):
         path = hermes_home / 'memories' / name
         if path.is_symlink():
             raise ValueError(f'Refusing to replace symlink {path}; edit its target manually')
         if path.exists() and not path.is_file():
             raise ValueError(f'{path} must be a regular file')
         if not path.exists():
-            key, default = ('memory_char_limit', 2200) if name == 'MEMORY.md' else ('user_char_limit', 1375)
-            limit = int(memory.get(key, default))
-            # Do not seed beyond a user's existing capacity. SOUL.md still
-            # supplies recall instructions when a store is too small for a seed.
-            pending[path] = text if len(text) <= limit else ''
+            pending[path] = ''
     return pending
 
 
@@ -397,7 +389,7 @@ def configure(home, models, default, context=32768, hermes_home=None, check_only
     pending = {hermes_home / 'skins/white.yaml': white_skin,
                ollama_path: json.dumps(ollama, indent=2) + '\n',
                hermes_path: yaml.safe_dump(hermes, sort_keys=False, allow_unicode=True)}
-    pending.update(memory_files(hermes_home, memory))
+    pending.update(memory_files(hermes_home))
     pending.update(opencode_files(home, ordered, context, llama_server=llama_server))
 
     # Avoid global API environment exports; configure each agent explicitly.
