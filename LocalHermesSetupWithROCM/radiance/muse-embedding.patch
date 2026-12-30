@@ -1,0 +1,13 @@
+diff --git a/arch/museglimmer/museglimmer.cpp b/arch/museglimmer/museglimmer.cpp
+index 5844817..339f26f 100644
+--- a/arch/museglimmer/museglimmer.cpp
++++ b/arch/museglimmer/museglimmer.cpp
+@@ -512,7 +512,7 @@ static int declare(RadBuilder* b, const RadModelMeta* meta, const RadBuildCtx* c
+     RAD_ARCH_TRY(map_copy_alt(b, nm.f("output.weight"), nm.ckpt("lm_head.weight"),
+                               nm.ckpt("model.language_model.embed_tokens.weight")));
+
+-    m.w_tok = decl_w(b, nm.f("token_embd.weight"), RAD_BF16, {g.n_vocab, g.n_embd},
++    m.w_tok = decl_w(b, nm.f("token_embd.weight"), weight_codes_dtype(b, nm.f("token_embd.weight"), RAD_BF16), {g.n_vocab, g.n_embd},
+                      RAD_ACCESS_VOCAB, RAD_SHARD_ROW, grp_model());
+     /* A plain RMSNorm with a gain: declared at f32, cast at load, read with wadd 0. */
+     m.w_out_norm = decl_w(b, nm.f("output_norm.weight"), RAD_F32, {g.n_embd},

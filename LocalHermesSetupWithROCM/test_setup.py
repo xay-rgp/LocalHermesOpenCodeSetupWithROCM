@@ -21,6 +21,10 @@ class SetupTests(unittest.TestCase):
             shutil.copy2(Path(__file__).parent / name, self.repo / name)
         shutil.copytree(Path(__file__).parent / 'skins', self.repo / 'skins')
         shutil.copytree(Path(__file__).parent / 'opencode', self.repo / 'opencode')
+        (self.repo / 'radiance').mkdir()
+        (self.repo / 'radiance/install.sh').write_text(
+            'mkdir -p "$HOME/.config/systemd/user"\n'
+            'touch "$HOME/.config/systemd/user/radiance-muse.service"\n')
         (self.repo / 'verify.py').write_text(
             'import os, sys\nfrom pathlib import Path\n'
             'with open(os.environ["AUDIT_LOG"], "a") as f: f.write("verify\\n")\n'
@@ -55,6 +59,38 @@ while (($#)); do
 done
 exit 1
 ''')
+
+    def assert_radiance(self):
+        directory = self.home / '.config/opencode'
+        cfg = json.loads((directory / 'opencode.json').read_text())
+        for model in [cfg['model'], cfg['small_model'], cfg['agents']['compaction']['model']]:
+            self.assertEqual(model, 'radiance/muse15')
+        self.assertIn('model: radiance/muse15', (directory / 'agents/local-ai.md').read_text())
+        provider = cfg['provider']['radiance']
+        self.assertEqual(provider['options']['baseURL'], 'http://127.0.0.1:18893/v1')
+        self.assertEqual(provider['models']['muse15']['limit']['context'], 65536)
+        self.assertIn('Abliterated IQ3S GPTQ', provider['models']['muse15']['name'])
+
+    def test_radiance_manifest_matches_service_model(self):
+        src = Path(__file__).parent / 'radiance'
+        model = yaml.safe_load((src / 'opencode.yaml').read_text())['models']['muse15']
+        digest, filename = (src / 'model.sha256').read_text().split()
+        self.assertEqual(model['model'], filename)
+        self.assertEqual(filename, 'Muse-Glimmer-1.5-Unc-IQ3S-GPTQ-DFlash2.rad')
+        self.assertEqual(digest, 'f5b894f5d179887a7d284a9c7299bfa6eb559bb2352203361988ad63c48f256d')
+        self.assertEqual(model['num-speculative-tokens'], 7)
+
+    def test_radiance_upgrade_and_reconfigure(self):
+        directory = self.home / '.config/opencode'
+        directory.mkdir(parents=True)
+        path = directory / 'opencode.json'
+        path.write_text('{"provider":{"other":{"name":"keep"}}}')
+        for option in ['--radiance-only', '--configure-only', '--agent-only']:
+            result = self.run_setup(option)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assert_radiance()
+            self.assertEqual(json.loads(path.read_text())['provider']['other']['name'], 'keep')
+        self.assertIn('llama-cpp', json.loads(path.read_text())['provider'])
 
     def stub(self, name, body):
         path = self.bin / name
@@ -248,8 +284,7 @@ exit 1
         result = self.run_setup()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Verified local-ai', result.stdout)
-        self.assertEqual((self.home / '.config/opencode/agents/local-ai.md').read_bytes(),
-                         (self.repo / 'opencode/agents/local-ai.md').read_bytes())
+        self.assert_radiance()
         calls = self.calls()
         self.assertIn('pacman -Syu --needed', calls)
         self.assertIn('opencode', calls)

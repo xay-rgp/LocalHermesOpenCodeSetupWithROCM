@@ -84,6 +84,33 @@ def memory_files(hermes_home, memory):
     return pending
 
 
+RADIANCE_MODEL = 'radiance/muse15'
+
+
+def radiance_enabled(home):
+    if not (home / '.config/systemd/user/radiance-muse.service').is_file():
+        return False
+    if 'RADIANCE_DEFAULT' in os.environ:
+        return os.environ['RADIANCE_DEFAULT'] == '1'
+    # Agent-only deployment follows the installed profile without sourcing config.sh.
+    return read_json(home / '.config/opencode/opencode.json').get('model') == RADIANCE_MODEL
+
+
+def set_radiance(cfg):
+    cfg['model'] = cfg['small_model'] = RADIANCE_MODEL
+    cfg['default_agent'] = 'local-ai'
+    cfg.setdefault('agents', {}).setdefault('compaction', {})['model'] = RADIANCE_MODEL
+    provider = cfg.setdefault('provider', {}).setdefault('radiance', {})
+    provider.update(npm='@ai-sdk/openai-compatible', name='Radiance (local AMD)')
+    provider.setdefault('options', {}).update(baseURL='http://127.0.0.1:18893/v1', apiKey='local')
+    provider.setdefault('models', {})['muse15'] = {
+        'name': 'Muse Glimmer 1.5 30B Abliterated IQ3S GPTQ + DFlash2',
+        'tool_call': True, 'attachment': False,
+        'modalities': {'input': ['text'], 'output': ['text']},
+        'limit': {'context': 65536, 'output': 16384},
+    }
+
+
 def local_ai_agent(home):
     """Validate only the managed V2 profile. Never install neighboring files."""
     source = Path(__file__).resolve().parent / 'opencode/agents/local-ai.md'
@@ -109,6 +136,8 @@ def local_ai_agent(home):
         or rule.get('effect') not in ('allow', 'deny', 'ask') for rule in rules
     ):
         raise ValueError(f'{source}: invalid local-ai permission rules')
+    if radiance_enabled(home):
+        text = text.replace('model: ' + agent['model'], 'model: ' + RADIANCE_MODEL, 1)
     return destination, text
 
 
@@ -250,6 +279,8 @@ def opencode_files(home, ordered_models, context, llama_server=None):
             # otherwise evict and reload between the two presets on every call.
             oc_cfg['small_model'] = oc_cfg['model']
     oc_cfg['provider'] = provider
+    if radiance_enabled(home):
+        set_radiance(oc_cfg)
     pending[oc_path] = json.dumps(oc_cfg, indent=2) + '\n'
 
     cli_path = opencode_dir / 'cli.json'
@@ -717,7 +748,25 @@ def main():
     parser.add_argument('--rocm-gpu-uuid', default='')
     parser.add_argument('--llama-server-default', action='store_true')
     parser.add_argument('--agent-only', action='store_true')
+    parser.add_argument('--radiance-only', action='store_true')
+    parser.add_argument('--verify-agent', action='store_true')
     args = parser.parse_args()
+    if args.verify_agent:
+        path, text = local_ai_agent(args.home)
+        if path.read_text() != text:
+            raise SystemExit('Installed local-ai agent differs from selected profile')
+        return
+    if args.radiance_only:
+        if not radiance_enabled(args.home):
+            raise SystemExit('Radiance service is missing or disabled')
+        agent, text = local_ai_agent(args.home)
+        path = args.home / '.config/opencode/opencode.json'
+        cfg = read_json(path)
+        set_radiance(cfg)
+        if not args.check_only:
+            save(path, json.dumps(cfg, indent=2) + '\n')
+            save(agent, text)
+        return
     if args.agent_only:
         path, text = local_ai_agent(args.home)
         if not args.check_only:

@@ -1,0 +1,12 @@
+[Unit]
+Description=Radiance Muse Glimmer for OpenCode (RX 9060 XT)
+
+[Service]
+WorkingDirectory=%h/AI/radiance-test
+ExecStart=%h/AI/radiance-test/run.sh
+Environment=RAD_CONFIG=opencode.yaml
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

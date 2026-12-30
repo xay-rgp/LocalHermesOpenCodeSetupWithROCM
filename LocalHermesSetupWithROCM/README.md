@@ -2,14 +2,24 @@
 
 Installs and configures Ollama with ROCm, local `llama-server` (router mode with idle VRAM auto-unload), your configured local models, Hermes Agent, and OpenCode. Written for an Arch Linux x86_64 / AMD RX 9060 XT (16 GB VRAM) setup. It can also run on another Arch x86_64 machine with a supported AMD GPU; it is not an Ubuntu, NVIDIA, macOS, or Windows installer.
 
+## Radiance for OpenCode
+
+The full installer builds Radiance 2.14.0 for the RX 9060 XT (gfx1200), applies the bundled Muse embedding patch and verifies the 16.08 GiB [abliterated Muse Glimmer IQ3S GPTQ model](https://huggingface.co/AlwaysFartin/Muse-Glimmer-1.5-Unc-IQ3S-GPTQ-DFlash2). On an existing setup with ROCm, Git, CMake, Ninja, GCC and OpenCode installed, run `bash setup.sh --radiance-only` from the directory containing setup.sh. This reuses the model and build in `~/AI/radiance-test`. The installer backs up changed OpenCode files. After verifying generation it removes the previous stock glimmer.rad only if its checksum matches the original IQ3R QAD release.
+
+Start a new session with `opencode`. The local-ai agent, small tasks and compaction use `radiance/muse15` at `http://127.0.0.1:18893/v1` with 65,536 context and seven DFlash2 draft tokens. The systemd user service loads on demand and releases the model after 60 idle seconds. Check it with `systemctl --user status radiance-muse`. Wait for unload before switching to llama.cpp or running router benchmarks. These two models cannot share 16 GB of VRAM.
+
+Set `RADIANCE_DEFAULT=0` in config.sh to skip Radiance on other GPUs or restore the llama.cpp default with `bash setup.sh --configure-only`. To stop automatic startup too, run `systemctl --user disable --now radiance-muse`. Hermes retains its Qwen configuration.
+
+See the [local benchmark and repeat instructions](radiance/BENCHMARK.md) for the RX 9060 XT.
+
 ## Current default stack
 
-- **OpenCode default model:** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=128`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 60s idle).
+- **OpenCode fallback via llama.cpp** `muse-glimmer-1.5-30b-abliterated` — **Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash drafter)** served via local `llama-server` router as `llama-cpp/muse-glimmer-1.5-30b-abliterated` (`ctx-size=65536`, `ubatch-size=128`, `q8_0` KV cache, `spec-type=draft-dflash`, `spec-draft-n-max=3`, `reasoning-effort=high`, `reasoning-budget=4096`, auto-unload after 60s idle).
 - **Primary Qwen4 model (Hermes default & llama-server base):** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS + IQ4_NL PLE table)** served via local `llama-server` router (Vulkan `RADV GFX1200`, historically benchmarked ~92–104 tok/s gen / ~1,600 tok/s warm prompt eval) at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, `ctx-size=32768`, `ubatch-size=512`, `cache-ram=8192`, `fit=on`, `fit-target=1024` MiB, `flash-attn=on`, `q4_0` KV cache, `spec-type=draft-mtp`, auto-unload after 60s idle).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/muse-glimmer-1.5-30b-abliterated` default, small, and compaction-summary model (keeping the one-model router on Muse without evicting/reloading for small tasks), `llama-cpp/qwen4-35b-a3b-abliterated` secondary local model, local `ollama` models, optional `openuncensored` provider, background compaction (`buffer=8192`, `keep.tokens=10000`), Glimmer context limit `65536`, no MCP servers enabled, and the bundled `local-ai` Rust agent at `~/.config/opencode/agents/local-ai.md`.
+- **OpenCode:** `radiance/muse15` default, small, and compaction-summary model (keeping the one-model router on Muse without evicting/reloading for small tasks), `llama-cpp/qwen4-35b-a3b-abliterated` secondary local model, local `ollama` models, optional `openuncensored` provider, background compaction (`buffer=8192`, `keep.tokens=10000`), Glimmer context limit `65536`, no MCP servers enabled, and the bundled `local-ai` Rust agent at `~/.config/opencode/agents/local-ai.md`.
 
 For agent updates alone, run `bash setup.sh --agent-only` from the directory containing the script. This validates and atomically installs only the bundled profile, backing up changed content. It leaves providers, Hermes and services alone. The shell scanner cannot guarantee filesystem isolation.
 
@@ -42,7 +52,7 @@ LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
 LLAMA_SERVER_DEFAULT=1
-# OpenCode default (Hermes keeps LLAMA_SERVER_MODEL); empty falls back to Qwen4.
+# OpenCode fallback when Radiance is disabled. Hermes keeps LLAMA_SERVER_MODEL.
 LLAMA_SERVER_OPENCODE_DEFAULT="muse-glimmer-1.5-30b-abliterated"
 
 # Secondary Muse Glimmer Abliterated model served by the same router.
@@ -98,7 +108,7 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
 - **OpenCode prompt overhead & model swaps:** Playwright MCP is disabled (`mcp.servers = {}`), and compaction uses `buffer = 8192`, `keep.tokens = 10000` with context limit 65536. Keeping both OpenCode's default and small model on Muse avoids router evictions/reloads when OpenCode makes title/summary calls; previously the one-model router swapped between Muse and Qwen4 repeatedly, discarding the prompt cache and forcing large re-prefills. Local Muse handles small tasks and compaction summaries, avoiding automatic calls to hosted free models. Switching the main model alone may leave helper calls on Muse. Use the Qwen launcher below. Keep comparisons separate from local-ai sessions.
 - **llama.cpp:** Vulkan build updated to `35af7e7` (includes the DFlash2 redundant-copy/repeat fix and token-aware Muse Glimmer parser).
 
-Set `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default. Set `LLAMA_SERVER_MUSE_MODEL=""` to keep the router but omit the secondary Muse Glimmer preset.
+Set `RADIANCE_DEFAULT=0` and `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default. Set `LLAMA_SERVER_MUSE_MODEL=""` to keep the router but omit the secondary Muse Glimmer preset.
 
 ## Change models or settings
 

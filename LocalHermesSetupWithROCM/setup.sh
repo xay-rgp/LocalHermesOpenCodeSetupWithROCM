@@ -8,13 +8,15 @@ MODE=install
 case "${1:-}" in
   --optimize-router) MODE=optimize-router ;;
   --agent-only) MODE=agent-only ;;
+  --radiance-only) MODE=radiance-only ;;
   --dry-run) MODE=dry-run ;;
   --configure-only) MODE=configure-only ;;
   --tune-only) MODE=tune-only ;;
   --help|-h)
-    echo 'Usage: bash setup.sh [--optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
+    echo 'Usage: bash setup.sh [--radiance-only | --optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
     echo 'Edit config.sh to choose models, default model, context, and agent versions.'
     echo '--optimize-router: benchmark both models on an idle router, reload presets and save winning sizes in config.sh and the installed preset.'
+    echo '--radiance-only: build Radiance for gfx1200, enable the user service and select it in OpenCode.'
     echo '--agent-only: deploy only the local-ai OpenCode agent with backup on change.'
     echo '--dry-run: print the plan without modifying files or downloading anything.'
     echo '--configure-only: update agent YAML/JSON and shell PATH files; no installs or service changes.'
@@ -26,10 +28,7 @@ esac
 [[ $# -le 1 ]] || { echo 'Only one option is supported.' >&2; exit 2; }
 
 verify_local_ai_agent() {
-  if ! cmp -s "$SCRIPT_DIR/opencode/agents/local-ai.md" "$HOME/.config/opencode/agents/local-ai.md"; then
-    echo 'Installed local-ai agent does not match the setup bundle.' >&2
-    return 1
-  fi
+  /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --verify-agent
   echo 'Verified local-ai matches the setup bundle.'
 }
 
@@ -43,6 +42,14 @@ if [[ "$MODE" == agent-only ]]; then
 fi
 # shellcheck source=config.sh
 source "$SCRIPT_DIR/config.sh"
+export RADIANCE_DEFAULT="${RADIANCE_DEFAULT:-0}"
+if [[ "$MODE" == radiance-only ]]; then
+  export RADIANCE_DEFAULT=1
+  bash "$SCRIPT_DIR/radiance/install.sh"
+  /usr/bin/python "$SCRIPT_DIR/configure.py" --home "$HOME" --radiance-only
+  verify_local_ai_agent
+  exit 0
+fi
 LLAMA_SERVER_MODEL="${LLAMA_SERVER_MODEL:-}"
 LLAMA_SERVER_DEFAULT="${LLAMA_SERVER_DEFAULT:-0}"
 found=false
@@ -158,6 +165,9 @@ if [[ -n "$TUNED_MODEL_NAME" && -z "${seen_models[$TUNED_MODEL_NAME]+present}" ]
 fi
 
 if [[ "$MODE" == dry-run ]]; then
+  if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
+    echo 'Build Radiance for gfx1200, fetch abliterated IQ3S GPTQ (16.08 GiB), enable on-demand service and set OpenCode to radiance/muse15.'
+  fi
   cat <<PLAN
 Target: Arch Linux x86_64 with an AMD ROCm-supported GPU.
 1. Run a normal full Arch upgrade and install ollama, ollama-rocm, opencode,
@@ -202,7 +212,7 @@ PLAN
     echo "   Prompt microbatch sizes: Qwen $LLAMA_SERVER_QWEN_UBATCH_SIZE, Muse $LLAMA_SERVER_MUSE_UBATCH_SIZE."
     echo "   Add secondary llama-server preset $LLAMA_SERVER_MUSE_MODEL (DFlash auto-loaded, selectable in OpenCode)."
   fi
-  if [[ -n "$LLAMA_SERVER_MODEL" && -n "${LLAMA_SERVER_OPENCODE_DEFAULT:-}" ]]; then
+  if [[ "$RADIANCE_DEFAULT" != 1 && -n "$LLAMA_SERVER_MODEL" && -n "${LLAMA_SERVER_OPENCODE_DEFAULT:-}" ]]; then
     echo "   Set OpenCode default model to llama-cpp/$LLAMA_SERVER_OPENCODE_DEFAULT."
   fi
   cat <<PLAN
@@ -354,7 +364,11 @@ trap 'echo "Setup stopped at line $LINENO. Fix the reported error and rerun; com
 
 if [[ "$MODE" == install ]]; then
   echo 'Installing system packages with a full Arch upgrade (pacman will show its normal confirmation)...'
-  sudo pacman -Syu --needed ollama ollama-rocm opencode git curl tar python python-yaml \
+  radiance_deps=()
+  if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
+    radiance_deps=(cmake ninja gcc make hip-runtime-amd rocm-device-libs rocm-llvm ffmpeg)
+  fi
+  sudo pacman -Syu --needed "${radiance_deps[@]}" ollama ollama-rocm opencode git curl tar python python-yaml \
     ttf-jetbrains-mono-nerd noto-fonts noto-fonts-emoji
 
 fi
@@ -486,6 +500,9 @@ install_opencode_skills() {
   done
 }
 
+if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
+  bash "$SCRIPT_DIR/radiance/install.sh"
+fi
 # Publish matching agent settings only after the server passes verification.
 prompt_openuncensored_api_key
 configure_agents

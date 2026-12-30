@@ -2,13 +2,23 @@
 
 Installs and configures Ollama with ROCm, local `llama-server` (router mode with idle VRAM auto-unload), your configured local models, Hermes Agent, and OpenCode. Written for an Arch Linux x86_64 / AMD RX 9060 XT (16 GB VRAM) setup. It can also run on another Arch x86_64 machine with a supported AMD GPU; it is not an Ubuntu, NVIDIA, macOS, or Windows installer.
 
+## Radiance for OpenCode
+
+The full installer builds Radiance 2.14.0 for the RX 9060 XT (gfx1200), applies the bundled Muse embedding patch and verifies the 16.08 GiB [abliterated Muse Glimmer IQ3S GPTQ model](https://huggingface.co/AlwaysFartin/Muse-Glimmer-1.5-Unc-IQ3S-GPTQ-DFlash2). On an existing setup with ROCm, Git, CMake, Ninja, GCC and OpenCode installed, run `bash setup.sh --radiance-only` from the directory containing setup.sh. This reuses the model and build in `~/AI/radiance-test`. The installer backs up changed OpenCode files. After verifying generation it removes the previous stock glimmer.rad only if its checksum matches the original IQ3R QAD release.
+
+Start a new session with `opencode`. The local-ai agent, small tasks and compaction use `radiance/muse15` at `http://127.0.0.1:18893/v1` with 65,536 context and seven DFlash2 draft tokens. The systemd user service loads on demand and releases the model after 60 idle seconds. Check it with `systemctl --user status radiance-muse`. Wait for unload before switching to llama.cpp or running router benchmarks. These two models cannot share 16 GB of VRAM.
+
+Set `RADIANCE_DEFAULT=0` in config.sh to skip Radiance on other GPUs or restore the llama.cpp default with `bash setup.sh --configure-only`. To stop automatic startup too, run `systemctl --user disable --now radiance-muse`. Hermes retains its Qwen configuration.
+
+See the [local benchmark and repeat instructions](LocalHermesSetupWithROCM/radiance/BENCHMARK.md) for the RX 9060 XT.
+
 ## Current default stack
 
 - **Hermes default model:** `qwen4-35b-a3b-abliterated` — **Qwen4-35B-A3B Abliterated (SC117 GSQ-RCO IQ3_XXS)** served via local `llama-server` router at `http://127.0.0.1:8080/v1` (`device=Vulkan0`, 32K context, `q4_0` KV cache, MTP draft, one loaded model).
 - **Local Ollama models (`http://127.0.0.1:11434/v1`):** none by default (`MODELS=()` in `config.sh`; add Ollama models there whenever needed).
 - **Ollama ROCm tuning:** `CONTEXT_LENGTH=32768`, `FLASH_ATTENTION=1`, `KV_CACHE_TYPE="q4_0"`, `KEEP_ALIVE="30m"`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, and `ROCM_GPU_UUID="GPU-4f3288ca66e47853"`.
 - **Hermes Agent:** `stable` channel, `white` skin (`skins/white.yaml`), persistent memory + `session_search` continuity instructions, `Local llama.cpp` (active default) and `Local Ollama` custom providers.
-- **OpenCode:** `llama-cpp/muse-glimmer-1.5-30b-abliterated` default/small/compaction model, with Qwen4 also selectable, 65K Glimmer context, background compaction, no MCP servers, 7 core bundled skills, and 8 upstream skills. The personalized `local-ai` Rust agent is installed from `opencode/agents/local-ai.md` to `~/.config/opencode/agents/local-ai.md` and is selectable in OpenCode. Its setup and behavior are documented in `/home/xay/local-ai-recipe/`.
+- **OpenCode:** `radiance/muse15` default/small/compaction model, with Qwen4 also selectable, 65K Glimmer context, background compaction, no MCP servers, 7 core bundled skills, and 8 upstream skills. The personalized `local-ai` Rust agent is installed from `opencode/agents/local-ai.md` to `~/.config/opencode/agents/local-ai.md` and is selectable in OpenCode. Its setup and behavior are documented in `/home/xay/local-ai-recipe/`.
 
 For agent updates alone, run `bash setup.sh --agent-only` from the directory containing the script. This validates and atomically installs only the bundled profile, backing up changed content. It leaves providers, Hermes and services alone. The shell scanner cannot guarantee filesystem isolation.
 
@@ -67,7 +77,7 @@ To clone this exact setup on a new Arch + RX 9060 XT (RDNA 4 / `gfx1200`) machin
 2. Use the [current model file instructions](LocalHermesSetupWithROCM/README.md) for Qwen SC117 IQ3_XXS with IQ4_NL and Muse i1-Q3_K_M with DFlash depth 3. The router serves one model at a time.
 3. Run `bash setup.sh` (or `systemctl --user enable --now qwen4-llama.service` after placing the files).
 
-Set `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default.
+Set `RADIANCE_DEFAULT=0` and `LLAMA_SERVER_MODEL=""` in `config.sh` to disable `llama-server` integration and use Ollama as the default.
 
 ## Change models or settings
 

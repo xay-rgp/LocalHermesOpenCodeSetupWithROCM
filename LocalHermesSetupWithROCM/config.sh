@@ -63,7 +63,7 @@ LLAMA_SERVER_FIT_TARGET_MIB=1024
 LLAMA_SERVER_KV_CACHE_TYPE="q4_0"
 LLAMA_SERVER_DEVICE="Vulkan0"
 # Set LLAMA_SERVER_DEFAULT=1 to make local llama-server the active default provider.
-# Hermes defaults to LLAMA_SERVER_MODEL; OpenCode defaults to
+# Hermes defaults to LLAMA_SERVER_MODEL; when Radiance is disabled, OpenCode defaults to
 # LLAMA_SERVER_OPENCODE_DEFAULT when set, otherwise LLAMA_SERVER_MODEL.
 LLAMA_SERVER_DEFAULT=1
 LLAMA_SERVER_OPENCODE_DEFAULT="muse-glimmer-1.5-30b-abliterated"
@@ -89,3 +89,6 @@ OPENCODE_SKILLS=(
   "vercel-labs/agent-browser|agent-browser"
   "anthropics/skills|frontend-design"
 )
+
+# Build the gfx1200 Radiance server and use abliterated Muse IQ3S GPTQ in OpenCode.
+RADIANCE_DEFAULT=1
