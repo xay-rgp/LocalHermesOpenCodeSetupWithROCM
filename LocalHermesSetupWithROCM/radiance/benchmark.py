@@ -18,19 +18,25 @@ CASES = [
 ]
 
 
-def measure(name, prompt, limit):
-    payload = dict(model="muse15", messages=[dict(role="user", content=prompt)],
-                   temperature=0, max_tokens=limit, reasoning_effort="low",
+def measure(name, prompt, limit, model="muse15"):
+    payload = dict(model=model, messages=[dict(role="user", content=prompt)],
+                   temperature=0, max_tokens=limit,
                    stream=True, stream_options={"include_usage": True})
+    if model == "muse15":
+        payload["reasoning_effort"] = "low"
     request = Request("http://127.0.0.1:18893/v1/chat/completions",
                       json.dumps(payload).encode(), {"Content-Type": "application/json"})
     opener = build_opener(ProxyHandler({}))
     first = finish = tokens = None
+    done = False
     output = []
     start = perf_counter()
-    with opener.open(request, timeout=180) as response:
+    with opener.open(request, timeout=360) as response:
         for line in response:
-            if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+            if line.startswith(b"data:") and line[5:].strip() == b"[DONE]":
+                done = True
+                break
+            if not line.startswith(b"data:"):
                 continue
             event = json.loads(line[5:])
             if "error" in event:
@@ -44,7 +50,7 @@ def measure(name, prompt, limit):
                 output.append(delta.get("content") or "")
                 finish = choice.get("finish_reason") or finish
     end = perf_counter()
-    if first is None or not tokens or not finish:
+    if not done or first is None or not tokens or finish not in ("stop", "length"):
         raise RuntimeError(f"Incomplete stream for {name}")
     return dict(name=name, tokens=tokens, seconds=end-start, ttft=first-start,
                 tps=(tokens-1)/(end-first), finish=finish, output="".join(output))

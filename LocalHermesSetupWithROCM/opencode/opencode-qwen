@@ -13,6 +13,15 @@ def main():
         sys.exit('An inline OpenCode configuration is already active. Use a clean terminal.')
     model = 'llama-cpp/qwen4-35b-a3b-abliterated'
     source = Path.home() / '.config/opencode/agents/local-ai.md'
+    args = sys.argv[1:]
+    if args[:1] == ['--llama']:
+        sys.exit('The --llama override was retired. Run opencode-qwen without it.')
+    config = json.loads((source.parent.parent / 'opencode.json').read_text())
+    providers = config.get('provider', {})
+    if 'qwen4' in providers.get('radiance', {}).get('models', {}):
+        model = 'radiance/qwen4'
+    elif model.split('/')[1] not in providers.get('llama-cpp', {}).get('models', {}):
+        sys.exit('Qwen is missing. Run bash setup.sh --radiance-only.')
     _, header, prompt = source.read_text().split('---\n', 2)
     agent = yaml.safe_load(header)
     # Inherit the current Rust workflow and permission policy, never the Muse pin.
@@ -20,12 +29,12 @@ def main():
     agent.update(model=model, description='Local Rust development with Qwen4',
                  system=prompt.strip().replace('with Muse.', 'with Qwen4.'))
     overlay = {
-        'model': model, 'default_agent': 'local-qwen',
+        'model': model, 'small_model': model, 'default_agent': 'local-qwen',
         'agents': {'local-qwen': agent, 'title': {'model': model},
                    'compaction': {'model': model}},
     }
     os.environ['OPENCODE_CONFIG_CONTENT'] = json.dumps(overlay)
-    os.execvp('opencode', ['opencode', '--standalone', *sys.argv[1:]])
+    os.execvp('opencode', ['opencode', '--standalone', *args])
 
 
 if __name__ == '__main__':

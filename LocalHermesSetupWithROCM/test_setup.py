@@ -24,7 +24,10 @@ class SetupTests(unittest.TestCase):
         (self.repo / 'radiance').mkdir()
         (self.repo / 'radiance/install.sh').write_text(
             'mkdir -p "$HOME/.config/systemd/user"\n'
-            'touch "$HOME/.config/systemd/user/radiance-muse.service"\n')
+            'touch "$HOME/.config/systemd/user/radiance-muse.service"\n'
+            'cd "$HOME" && mkdir -p AI/radiance-test && cd AI/radiance-test\n'
+            'touch Qwen4-35B-A3B-SC117-Abliterated.rad\n'
+            'echo "models: {qwen4: {model: Qwen4-35B-A3B-SC117-Abliterated.rad}}" > opencode.yaml\n')
         (self.repo / 'verify.py').write_text(
             'import os, sys\nfrom pathlib import Path\n'
             'with open(os.environ["AUDIT_LOG"], "a") as f: f.write("verify\\n")\n'
@@ -85,6 +88,9 @@ exit 1
         self.assertEqual(provider['options']['baseURL'], 'http://127.0.0.1:18893/v1')
         self.assertEqual(provider['models']['muse15']['limit']['context'], 65536)
         self.assertIn('Abliterated IQ3S GPTQ', provider['models']['muse15']['name'])
+        self.assertIn('Abliterated SC117', provider['models']['qwen4']['name'])
+        self.assertNotIn('qwen4-35b-a3b-abliterated', cfg['provider'].get('llama-cpp', {}).get('models', {}))
+        self.assertTrue(os.access(self.home/'.local/bin/opencode-qwen', os.X_OK))
 
     def test_radiance_manifest_matches_service_model(self):
         src = Path(__file__).parent / 'radiance'
@@ -184,6 +190,30 @@ exit 1
         source = (self.home / '.config/opencode/agents/local-ai.md').read_text()
         self.assertEqual(agent['permissions'], [{'action': '*', 'resource': '*', 'effect': 'allow'}])
         self.assertEqual(agent['permissions'], yaml.safe_load(source.split('---', 2)[1])['permissions'])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_radiance_qwen_inherits_agent_and_rejects_old_override(self):
+        self.assertEqual(self.run_setup('--configure-only').returncode, 0)
+        directory = self.home / '.config/opencode'
+        path = directory / 'opencode.json'
+        cfg = json.loads(path.read_text())
+        cfg['provider']['radiance'] = {'models': {'qwen4': {}}}
+        path.write_text(json.dumps(cfg))
+        original = path.read_bytes()
+        self.stub('opencode', 'test "$1" = --standalone\nprintf "%s" "$OPENCODE_CONFIG_CONTENT"')
+        launcher = self.home / '.local/bin/opencode-qwen'
+        env = dict(self.env, OPENCODE_CONFIG_CONTENT='')
+        old = subprocess.run([launcher, '--llama'], env=env, text=True, capture_output=True)
+        self.assertNotEqual(old.returncode, 0)
+        self.assertIn('retired', old.stderr)
+        run = subprocess.run([launcher], env=env, text=True, capture_output=True, check=True)
+        overlay = json.loads(run.stdout)
+        self.assertEqual(overlay['model'], 'radiance/qwen4')
+        self.assertEqual(overlay['small_model'], 'radiance/qwen4')
+        for name in ('title', 'compaction', 'local-qwen'):
+            self.assertEqual(overlay['agents'][name]['model'], 'radiance/qwen4')
+        self.assertEqual(overlay['agents']['local-qwen']['permissions'],
+                         [{'action': '*', 'resource': '*', 'effect': 'allow'}])
         self.assertEqual(path.read_bytes(), original)
 
     def test_speed_profile_reduces_context_and_remains_local(self):

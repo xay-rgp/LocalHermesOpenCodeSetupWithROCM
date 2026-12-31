@@ -30,23 +30,6 @@
         "apiKey": "local-llama"
       },
       "models": {
-        "qwen4-35b-a3b-abliterated": {
-          "name": "Qwen4-35B-A3B Abliterated (SC117 IQ3_XXS)",
-          "tool_call": true,
-          "attachment": false,
-          "modalities": {
-            "input": [
-              "text"
-            ],
-            "output": [
-              "text"
-            ]
-          },
-          "limit": {
-            "context": 32768,
-            "output": 16384
-          }
-        },
         "muse-glimmer-1.5-30b-abliterated": {
           "name": "Muse Glimmer 1.5 30B Abliterated (i1-Q3_K_M + DFlash)",
           "tool_call": true,

@@ -26,3 +26,13 @@ python radiance/benchmark.py --long
 ```
 
 The script sends fixed text prompts to localhost at temperature zero and low reasoning effort. It prints JSON lines including generated answers and timings. It does not execute generated code. Normal OpenCode sessions may use different sampling, tool prompts and output lengths.
+
+## Qwen4 on Radiance
+
+With clients closed and the Qwen preset installed, restart the service for a cold model and run the Rust benchmark.
+
+```bash
+systemctl --user restart radiance-muse && python radiance/benchmark_qwen.py --wait
+```
+
+The first request includes model loading after a restart. Three prompts vary near the start and three follow-ups reuse the last module. Cache hits depend on the server. The benchmark divides reported completion tokens (including reasoning) by total wall time for end_to_end_tps. The streaming estimate excludes the first delta latency and assumes one token in that delta. Batched delivery can inflate it. These measurements cover the local API and exclude OpenCode tools and UI overhead.

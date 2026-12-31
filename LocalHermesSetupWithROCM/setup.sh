@@ -8,15 +8,17 @@ MODE=install
 case "${1:-}" in
   --optimize-router) MODE=optimize-router ;;
   --agent-only) MODE=agent-only ;;
+  --radiance-qwen) MODE=radiance-qwen ;;
   --radiance-only) MODE=radiance-only ;;
   --dry-run) MODE=dry-run ;;
   --configure-only) MODE=configure-only ;;
   --tune-only) MODE=tune-only ;;
   --help|-h)
-    echo 'Usage: bash setup.sh [--radiance-only | --optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
+    echo 'Usage: bash setup.sh [--radiance-qwen | --radiance-only | --optimize-router | --agent-only | --dry-run | --configure-only | --tune-only]'
     echo 'Edit config.sh to choose models, default model, context, and agent versions.'
     echo '--optimize-router: benchmark both models on an idle router, reload presets and save winning sizes in config.sh and the installed preset.'
-    echo '--radiance-only: build Radiance for gfx1200, enable the user service and select it in OpenCode.'
+    echo '--radiance-qwen: add local SC117 Qwen to an existing Radiance Muse installation and test it.'
+    echo '--radiance-only: install Radiance with Muse Glimmer and Qwen4 Abliterated for OpenCode.'
     echo '--agent-only: deploy only the local-ai OpenCode agent with backup on change.'
     echo '--dry-run: print the plan without modifying files or downloading anything.'
     echo '--configure-only: update agent YAML/JSON and shell PATH files; no installs or service changes.'
@@ -32,6 +34,9 @@ verify_local_ai_agent() {
   echo 'Verified local-ai matches the setup bundle.'
 }
 
+if [[ "$MODE" == radiance-qwen ]]; then
+  exec /usr/bin/python -B "$SCRIPT_DIR/radiance/qwen.py"
+fi
 if [[ "$MODE" == optimize-router ]]; then
   exec /usr/bin/python -B "$SCRIPT_DIR/tune_router.py"
 fi
@@ -184,7 +189,7 @@ if [[ "$MODE" == dry-run ]]; then
     fi
   fi
   if [[ "$RADIANCE_DEFAULT" == 1 ]]; then
-    echo 'Build Radiance for gfx1200, fetch abliterated IQ3S GPTQ (16.08 GiB), enable on-demand service and set OpenCode to radiance/muse15.'
+    echo 'Build Radiance for gfx1200, install Muse Abliterated (16.08 GiB) and convert SC117 Qwen4 Abliterated (38.18 GiB), enable on-demand service and set OpenCode to radiance/muse15.'
   fi
   cat <<PLAN
 Target: Arch Linux x86_64 with an AMD ROCm-supported GPU.

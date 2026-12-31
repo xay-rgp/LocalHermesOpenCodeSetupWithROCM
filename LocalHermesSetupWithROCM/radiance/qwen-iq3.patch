@@ -1,0 +1,12 @@
+diff --git a/arch/qwen4exp_fp8/qwen4exp_fp8.cpp b/arch/qwen4exp_fp8/qwen4exp_fp8.cpp
+index 6a10246..16b74e5 100644
+--- a/arch/qwen4exp_fp8/qwen4exp_fp8.cpp
++++ b/arch/qwen4exp_fp8/qwen4exp_fp8.cpp
+@@ -2872,6 +2872,7 @@ RAD_ARCH_PLUGIN_CLAIMS(qwen4exp_fp8, "0.1.0",
+                        "gated residual four streams wide and 512 routed experts, from a dense bf16 "
+                        "checkpoint or GGUF split",
+                        { "qwen4exp", "",              0,                         0 },
++                       { "qwen4exp", "gguf_ftype_23", RAD_ARCH_CLAIM_NO_IMPORTS, 0 },
+                        { "qwen4exp", "gguf_ftype_15", RAD_ARCH_CLAIM_NO_IMPORTS, 0 })
+ extern "C" uint64_t rad_arch_pass_key(RadCtx* c, const RadBatch* batch,
+                                       const int32_t* used_max_h) {

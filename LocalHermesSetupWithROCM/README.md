@@ -9,7 +9,7 @@ Run these commands from the directory containing [setup.sh](setup.sh). Use a reg
 | Command | Effect |
 | --- | --- |
 | `bash setup.sh` | Upgrade Arch, install dependencies and clients, build both servers, download and verify weights, configure Ollama and start services. |
-| `bash setup.sh --radiance-only` | Build Radiance, verify the model, restart its user service, test generation, and update OpenCode. Skips package installation and Hermes. |
+| `bash setup.sh --radiance-only` | Build Radiance, provision Muse and Qwen4, restart its user service, test generation, and update OpenCode. Skips package installation and Hermes. |
 | `bash setup.sh --configure-only` | Refresh client configuration, router files and shell integration. Skips downloads and service restarts. |
 | `bash setup.sh --agent-only` | Validate and replace only the `local-ai` agent, following the installed OpenCode profile. |
 | `bash setup.sh --tune-only` | Reconfigure and restart Ollama, update agent settings and refresh the existing router when available. |
@@ -18,11 +18,17 @@ Run these commands from the directory containing [setup.sh](setup.sh). Use a reg
 > [!WARNING]
 > The [Rust agent](opencode/agents/local-ai.md) permits every action and resource. This includes shell commands, delegation and files outside the repository. Use it only with trusted projects. The [Qwen launcher](opencode/opencode-qwen) inherits the same permissions.
 
+## Qwen4 on Radiance
+
+Both `bash setup.sh` and `bash setup.sh --radiance-only` install Muse and Qwen4. The service must list both models and pass a Muse generation check. Start `opencode` for Muse or `opencode-qwen` for a fresh Qwen session. Only Hermes still uses the llama.cpp Qwen preset. The Radiance-only installer leaves Hermes settings untouched.
+
+Setup reuses or downloads the pinned SC117 Abliterated IQ3_XXS and prepared IQ4_NL pair. Allow 56 GiB free for the first conversion. The installer verifies the pinned sources, corrects the split tensor count on a temporary copy of shard two, and adds IQ3_XXS recognition to the pinned Qwen plugin. Radiance requantizes the weights, which can affect quality. Subsequent runs reuse the 38.18 GiB RAD2 file. The [Qwen preset](radiance/qwen.yaml) keeps the ngram table on disk and sets a 12,800 MiB GPU budget and an 8,192 MiB host pool for expert weights. Check GPU fit and latency locally. The llama.cpp benchmarks do not measure this path.
+
 ## Radiance prerequisites
 
 The tested target is **Arch Linux x86_64, RX 9060 XT 16 GB, gfx1200, ROCm 10.2**. The [build script](radiance/install.sh) targets this architecture explicitly. Set `RADIANCE_DEFAULT=0` in [config.sh](config.sh) before a full install on other hardware.
 
-For a Radiance-only install, have OpenCode, Git, curl, Python with PyYAML, CMake, Ninja, GCC, Make, FFmpeg and the ROCm HIP toolchain available. The full installer handles these packages. Allow space for the **16.08 GiB** model plus source, build output and any previous weights kept during the upgrade.
+For a Radiance-only install, have OpenCode, Git, curl, Python with PyYAML, CMake, Ninja, GCC, Make, FFmpeg and the ROCm HIP toolchain available. The full installer handles these packages. On a fresh install allow about 97 GiB for Muse, the two GGUF inputs and Qwen conversion space, plus source, build output and any previous weights.
 
 ```sh
 systemctl --user status
@@ -62,7 +68,7 @@ The full install handles these steps automatically. [install_llama.sh](install_l
 | `qwen4-sc117-iq3xxs/` | [SC117 IQ3_XXS](https://huggingface.co/SC117/Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF) and [Unsloth IQ4_NL engram](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF) | 27.1 GB |
 | `muse-glimmer-1.5-30b-abliterated/` | [Muse i1-Q3_K_M](https://huggingface.co/mradermacher/Muse-Glimmer-1.5-30B-abliterated-i1-GGUF) and [DFlash INT4-Q4_K](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) | 15.6 GB |
 
-Setup verifies the downloaded engram, sets `split.no=1` and `split.count=2`, then verifies the prepared second shard. The Muse pair provides the llama.cpp fallback. Radiance uses its own 16.08 GiB model. To skip the fallback, clear both `LLAMA_SERVER_MUSE_MODEL` and `LLAMA_SERVER_OPENCODE_DEFAULT`.
+Setup verifies the downloaded engram, sets `split.no=1` and `split.count=2`, then verifies the prepared second shard. The Muse pair provides the llama.cpp fallback. Radiance uses a separate Muse container and the converted Qwen container. To skip the fallback, clear both `LLAMA_SERVER_MUSE_MODEL` and `LLAMA_SERVER_OPENCODE_DEFAULT`.
 
 Rerun `bash setup.sh` after an interruption. Downloads resume from `.part` files. Existing GGUF files with matching checksums are reused, including symlinked files. If verification fails, move the reported file aside before retrying. Changing a destination path does not change the pinned model.
 
@@ -70,12 +76,12 @@ Rerun `bash setup.sh` after an interruption. Downloads resume from `.part` files
 
 In OpenCode, enter `/models` and check the provider above the highlighted entry. The two Muse entries use different files and servers.
 
-![OpenCode model picker showing Qwen and Muse under llama.cpp and the selected IQ3S GPTQ model under Radiance](../docs/images/models.png)
 
 | Route | Default settings | Idle behavior |
 | --- | --- | --- |
 | `opencode` → Radiance | Muse IQ3S GPTQ, 65,536 context, DFlash2 depth 7 | Unloads after 60 seconds |
-| `hermes` or `~/.local/bin/opencode-qwen` → llama.cpp | Qwen IQ3_XXS, 32,768 context, Q4 cache, MTP depth 2 | One model at a time, unload checked every 10 seconds after 60 idle seconds |
+| `~/.local/bin/opencode-qwen` → Radiance | Qwen SC117, 32,768 context, i8 KV, two speculative tokens | Unloads after 60 seconds |
+| `hermes` → llama.cpp | Qwen IQ3_XXS, 32,768 context, Q4 cache, MTP depth 2 | One model at a time, unload checked every 10 seconds after 60 idle seconds |
 | llama.cpp fallback | Muse Q3_K_M, 65,536 context, Q8 cache, DFlash depth 3 | Shares the Qwen router |
 | Ollama | 32,768 context, Flash Attention, Q4 cache | 30 minutes by default |
 

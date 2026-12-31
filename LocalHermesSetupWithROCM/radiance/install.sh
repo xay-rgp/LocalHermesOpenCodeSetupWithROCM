@@ -31,14 +31,18 @@ if [[ -n ${RADIANCE_GPU:-} ]]; then
   sed -i "s/^export ROCR_VISIBLE_DEVICES=.*/export ROCR_VISIBLE_DEVICES=$RADIANCE_GPU/" run.sh
 fi
 RAD_CONFIG="$src/opencode.yaml" ./run.sh --check
-install -m644 "$src/opencode.yaml" .
-install -m644 "$src/opencode.yaml" radiance.yaml
+/usr/bin/python -B "$src/qwen.py" --fleet-only
 install -m644 "$src/radiance-muse.service" "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 systemctl --user enable radiance-muse.service
 systemctl --user restart radiance-muse.service
 for i in {1..60}; do
   if curl -fs --noproxy '*' --max-time 2 http://127.0.0.1:18893/health >/dev/null && systemctl --user is-active --quiet radiance-muse.service; then
+    curl -fsS --noproxy '*' --max-time 10 http://127.0.0.1:18893/v1/models |
+      /usr/bin/python -c 'import json, sys
+ids = {m["id"] for m in json.load(sys.stdin)["data"]}
+if not {"muse15", "qwen4"} <= ids:
+    sys.exit("Radiance must list both Muse and Qwen4")'
     # A cold health check only verifies the listener. Exercise the actual model.
     curl -fsS --noproxy '*' --max-time 180 http://127.0.0.1:18893/v1/chat/completions \
       -H 'Content-Type: application/json' \

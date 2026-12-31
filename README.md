@@ -1,6 +1,6 @@
 # OpenCode & Hermes on AMD Radeon
 
-Run two local coding assistants on one **16 GB Radeon RX 9060 XT** under Arch Linux. OpenCode uses Muse Glimmer 1.5 30B through Radiance. Hermes uses Qwen4 through a Vulkan build of llama.cpp. Each server can release its model when idle so the other can use the card.
+Run two local coding assistants on one **16 GB Radeon RX 9060 XT** under Arch Linux. OpenCode uses Muse Glimmer 1.5 30B by default and offers Qwen4 35B-A3B Abliterated through Radiance. Hermes uses Qwen4 through a Vulkan build of llama.cpp. Each server can release its model when idle so the other can use the card.
 
 [Quick start](#quick-start) · [Setup guide](LocalHermesSetupWithROCM/README.md) · [Benchmarks](LocalHermesSetupWithROCM/radiance/BENCHMARK.md) · [Troubleshooting](LocalHermesSetupWithROCM/README.md#troubleshooting)
 
@@ -8,7 +8,7 @@ Run two local coding assistants on one **16 GB Radeon RX 9060 XT** under Arch Li
 
 ## Choose your setup
 
-- **Already using OpenCode?** [Add Radiance](#opencode-with-radiance) to run Muse locally without changing Hermes or Ollama.
+- **Already using OpenCode?** [Add Radiance](#opencode-with-radiance) to run both models locally without changing Hermes or Ollama.
 - **Setting up both clients?** [Install the full stack](#full-installation-with-hermes) including the Vulkan server and model downloads.
 - **Updating an existing setup?** [Refresh configuration or just the Rust agent](LocalHermesSetupWithROCM/README.md#installation-modes) without reinstalling packages.
 
@@ -33,6 +33,10 @@ Open a new terminal and run `hermes` or `opencode`. To preview the plan before i
 
 ![Hermes Agent terminal with the bundled white skin and the local Qwen model](docs/images/hermes.png)
 
+### Qwen4 on Radiance
+
+Both installation modes include Qwen4 automatically. Launch `~/.local/bin/opencode-qwen`. Muse stays the default. See [conversion requirements](LocalHermesSetupWithROCM/README.md#qwen4-on-radiance).
+
 ### OpenCode with Radiance
 
 To install only Radiance, clone the repository and enter the installer directory using the first two commands above. With OpenCode already installed, check the [prerequisites](LocalHermesSetupWithROCM/README.md#radiance-prerequisites), then run the following commands.
@@ -52,6 +56,7 @@ A **cold** health response is normal after 60 idle seconds. The next request loa
 | Client | Default model | Context | Local endpoint |
 | --- | --- | ---: | --- |
 | OpenCode | Muse Glimmer 1.5 30B · Radiance | 65,536 | `127.0.0.1:18893/v1` |
+| OpenCode | Qwen4 35B A3B Abliterated · Radiance | 32,768 | `127.0.0.1:18893/v1` |
 | Hermes | Qwen4 35B A3B · llama.cpp | 32,768 | `127.0.0.1:8080/v1` |
 | Ollama | No model pulled by default | 32,768 | `127.0.0.1:11434/v1` |
 

@@ -89,5 +89,5 @@ OPENCODE_SKILLS=(
   "anthropics/skills|frontend-design"
 )
 
-# Build the gfx1200 Radiance server and use abliterated Muse IQ3S GPTQ in OpenCode.
+# Install Muse and SC117 Qwen4 Abliterated on Radiance for OpenCode. Hermes keeps llama.cpp.
 RADIANCE_DEFAULT=1

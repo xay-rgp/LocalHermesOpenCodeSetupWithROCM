@@ -88,7 +88,24 @@ def radiance_enabled(home):
     return read_json(home / '.config/opencode/opencode.json').get('model') == RADIANCE_MODEL
 
 
-def set_radiance(cfg):
+QWEN_RAD = 'Qwen4-35B-A3B-SC117-Abliterated.rad'
+
+
+def add_radiance_qwen(cfg):
+    # Hermes still needs the original GGUF pair and router preset.
+    legacy = cfg['provider'].get('llama-cpp', {}).get('models', {})
+    legacy.pop('qwen4-35b-a3b-abliterated', None)
+    models = cfg['provider']['radiance']['models']
+    models['qwen4'] = {
+        **models.get('qwen4', {}),
+        'name': 'Qwen4 35B-A3B Abliterated SC117 (Radiance)',
+        'tool_call': True, 'attachment': False,
+        'modalities': {'input': ['text'], 'output': ['text']},
+        'limit': {'context': 32768, 'output': 16384},
+    }
+
+
+def set_radiance(cfg, home):
     cfg['model'] = cfg['small_model'] = RADIANCE_MODEL
     cfg['default_agent'] = 'local-ai'
     cfg.setdefault('agents', {}).setdefault('compaction', {})['model'] = RADIANCE_MODEL
@@ -101,6 +118,11 @@ def set_radiance(cfg):
         'modalities': {'input': ['text'], 'output': ['text']},
         'limit': {'context': 65536, 'output': 16384},
     }
+    root = home / 'AI/radiance-test'
+    if (root / QWEN_RAD).is_file() and (root / 'opencode.yaml').is_file():
+        fleet = yaml.safe_load((root / 'opencode.yaml').read_text())
+        if fleet.get('models', {}).get('qwen4', {}).get('model') == QWEN_RAD:
+            add_radiance_qwen(cfg)
 
 
 def local_ai_agent(home):
@@ -272,7 +294,7 @@ def opencode_files(home, ordered_models, context, llama_server=None):
             oc_cfg['small_model'] = oc_cfg['model']
     oc_cfg['provider'] = provider
     if radiance_enabled(home):
-        set_radiance(oc_cfg)
+        set_radiance(oc_cfg, home)
     pending[oc_path] = json.dumps(oc_cfg, indent=2) + '\n'
 
     cli_path = opencode_dir / 'cli.json'
@@ -754,10 +776,13 @@ def main():
         agent, text = local_ai_agent(args.home)
         path = args.home / '.config/opencode/opencode.json'
         cfg = read_json(path)
-        set_radiance(cfg)
+        set_radiance(cfg, args.home)
         if not args.check_only:
             save(path, json.dumps(cfg, indent=2) + '\n')
             save(agent, text)
+            save(args.home / '.local/bin/opencode-qwen',
+                 (Path(__file__).resolve().parent / 'opencode/opencode-qwen').read_text(),
+                 default_mode=0o755)
         return
     if args.agent_only:
         path, text = local_ai_agent(args.home)
