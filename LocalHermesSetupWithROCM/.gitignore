@@ -1,2 +1,7 @@
 # Local tuning snapshots may contain user settings.
 /config.sh.backup-*
+
+# Generated Python bytecode
+__pycache__/
+*.pyc
+*.pyo
