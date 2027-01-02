@@ -48,6 +48,8 @@ class QwenRadianceTests(unittest.TestCase):
         self.assertEqual(data['models']['muse15'], yaml.safe_load(self.base)['models']['muse15'])
         self.assertFalse(data['scheduler']['warm-up'])
         self.assertEqual(data['scheduler']['max-in-flight'], 1)
+        self.assertEqual(data['memory']['host-floor-mib'], 4096)
+        self.assertFalse(data['memory']['keep-sweep-buffers'])
         model = data['models']['qwen4']
         self.assertEqual(model['model'], QWEN_RAD)
         self.assertEqual(model['ngram-placement'], 'disk')

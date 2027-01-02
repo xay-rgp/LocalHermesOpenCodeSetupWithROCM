@@ -89,7 +89,14 @@ def fleet_config(base):
         raise ValueError('Existing Radiance Muse config required')
     cfg.setdefault('scheduler', {}).update({'warm-up': False, 'max-in-flight': 1,
                                              'load-timeout': '300s'})
-    cfg.setdefault('memory', {})['keep-sweep-buffers'] = False
+    # A second model turns memory.host-floor-mib on. The 8192 default plus Muse's
+    # ~6.8 GiB host pin (vision tower, embeddings, prefix cache) does not fit the
+    # 32 GiB desktop this setup targets. 4096 is above the engine minimum (2048)
+    # and still leaves reclaimable RAM while a model is resident. Reload cannot
+    # change this key; the service has to restart.
+    memory = cfg.setdefault('memory', {})
+    memory['keep-sweep-buffers'] = False
+    memory['host-floor-mib'] = 4096
     cfg['models']['qwen4'] = yaml.safe_load((HERE/'qwen.yaml').read_text())
     return yaml.safe_dump(cfg, sort_keys=False)
 

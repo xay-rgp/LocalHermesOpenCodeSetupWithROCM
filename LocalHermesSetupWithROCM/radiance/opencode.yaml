@@ -30,3 +30,7 @@ models:
     top-p: 0.95
     top-k: 64
     reasoning-effort: low
+memory:
+  # A second model turns this floor on. The 8192 default plus Muse's ~6.8 GiB
+  # host pin does not fit a 32 GiB desktop. 4096 still leaves a reclaimable margin.
+  host-floor-mib: 4096
